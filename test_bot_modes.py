@@ -1,10 +1,10 @@
 import unittest
 
 from bot_modes import (
+    ESHANT_REPLY_TEXT,
     SAM_ALTMAN_ACTIVATION_TEXT,
     SAM_ALTMAN_DEACTIVATION_TEXT,
-    DAKSH_REPLY_TEXT,
-    is_daksh_reply_user,
+    is_eshant_reply_user,
     is_sam_altman_deactivation_command,
     is_sam_altman_mode_command,
     mentions_ram,
@@ -16,13 +16,19 @@ class BotModeTests(unittest.TestCase):
         self.assertEqual(SAM_ALTMAN_ACTIVATION_TEXT, "GIMME THE RAM")
         self.assertEqual(SAM_ALTMAN_DEACTIVATION_TEXT, "ram altman disabled")
 
-    def test_daksh_reply_matches_sender_email_case_insensitively(self):
+    def test_eshant_reply_matches_user_id_email_or_display_name(self):
         self.assertTrue(
-            is_daksh_reply_user({"email": "DakshSaksena2011@gmail.com"})
+            is_eshant_reply_user({"email": "Eshant.Sonhar@gmail.com"})
         )
-        self.assertFalse(is_daksh_reply_user({"email": "someone@example.com"}))
-        self.assertFalse(is_daksh_reply_user({"name": "users/123"}))
-        self.assertEqual(DAKSH_REPLY_TEXT, "meet me after 3 over there")
+        self.assertTrue(
+            is_eshant_reply_user({"name": "users/106475513799107614379"})
+        )
+        self.assertTrue(
+            is_eshant_reply_user({"displayName": "Eshant Sonhar"})
+        )
+        self.assertFalse(is_eshant_reply_user({"email": "dakshsaksena2011@gmail.com"}))
+        self.assertFalse(is_eshant_reply_user({"name": "users/123"}))
+        self.assertEqual(ESHANT_REPLY_TEXT, "we dont want all that talk over there")
 
     def test_sonny_ram_activates_mode_case_insensitively(self):
         self.assertTrue(is_sam_altman_mode_command("Sonny Ram"))

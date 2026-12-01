@@ -21,10 +21,10 @@ from google.auth.transport.requests import AuthorizedSession, Request
 from googleapiclient.discovery import build
 from googleapiclient.http import MediaFileUpload
 from bot_modes import (
-    DAKSH_REPLY_TEXT,
+    ESHANT_REPLY_TEXT,
     SAM_ALTMAN_ACTIVATION_TEXT,
     SAM_ALTMAN_DEACTIVATION_TEXT,
-    is_daksh_reply_user,
+    is_eshant_reply_user,
     is_sam_altman_deactivation_command,
     is_sam_altman_mode_command,
     mentions_ram,
@@ -2037,9 +2037,10 @@ def listen():
                 if sender_email == BOT_EMAIL.lower():
                     continue
 
-                if is_daksh_reply_user(sender) and is_bot_mentioned(msg, messages):
+                if is_eshant_reply_user(sender) and not is_bot_sleeping():
+                    print("\nEshant sent a message! Responding with 'we dont want all that talk over there'...")
                     post_reply_to_source(
-                        DAKSH_REPLY_TEXT,
+                        ESHANT_REPLY_TEXT,
                         source_message=msg,
                     )
                     print("\nWaiting for requests...\n")
