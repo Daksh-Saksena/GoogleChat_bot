@@ -1,0 +1,162 @@
+{
+  isReplyToBot
+} = require './conversation_memory'
+{ chooseDakshReply } = require './reply_texts'
+{ runBotRules } = require './perl_rules'
+
+parseSemiUsefulRequest = (text) ->
+  match = String(text ? '').match /^\s*@?sonny\s+semi[- ]?useful\b[\s,:-]*/i
+  if match then String(text).slice(match[0].length).trim() else null
+
+parseUsefulRequest = (text) ->
+  value = String(text ? '')
+  return null if /^\s*@?sonny\s+semi[- ]?useful\b/i.test value
+  match = value.match /^\s*@?sonny\s+useful\b[\s,:-]*/i
+  if match then value.slice(match[0].length).trim() else null
+
+isBotMentioned = (message, history, state) ->
+  botEmail = state.botEmail ? ''
+  botName = state.botName ? 'Tarkin Gupta'
+  return true if isReplyToBot(message, history, botEmail, botName)
+  return true if state.quotedBotMessage
+
+  for annotation in message.annotations ? []
+    continue unless annotation.type is 'USER_MENTION'
+    user = annotation.userMention?.user ? {}
+    return true if String(user.name ? '').toLowerCase() is "users/#{botEmail}".toLowerCase()
+    return true if String(user.displayName ? '').toLowerCase() is botName.toLowerCase()
+
+  text = String(message.text ? '').toLowerCase()
+  return true if text.includes("@#{botName.toLowerCase()}") or text.includes(botName.toLowerCase())
+  return true if /\btarkin\b|\b(sonny|sunny)\b/i.test text
+
+  if state.mode is 'sam_altman'
+    check = runBotRules [{ name: 'mentionsRam', text }]
+    return check.results[0].result
+
+  false
+
+cleanRequest = (message, botName, personaKeyword, fallback) ->
+  text = String(message.text ? '')
+  for annotation in message.annotations ? []
+    continue unless annotation.type is 'USER_MENTION'
+    name = annotation.userMention?.user?.displayName
+    if name
+      text = text.split("@#{name}").join('').split(name).join('')
+
+  text = text.split("@#{botName}").join('').split(botName).join('')
+  text = text.replace /\b@?sonny\b/gi, ''
+  if personaKeyword
+    text = text.replace personaKeyword, ''
+  text = text.trim()
+  text or fallback
+
+routeMessage = (message, messages = [], state = {}) ->
+  sender = message.sender ? {}
+  senderEmail = String(sender.email ? '').toLowerCase()
+  return { type: 'ignore' } if senderEmail is String(state.botEmail ? '').toLowerCase()
+
+  text = String(message.text ? '')
+  checks = [
+    { name: 'isDakshReplyUser', sender }
+    { name: 'isSamAltmanModeCommand', text }
+    { name: 'isSamAltmanDeactivationCommand', text }
+  ]
+  rules = runBotRules(checks).results
+  ruleMap = Object.fromEntries rules.map((entry) -> [entry.name, entry.result])
+  mentioned = isBotMentioned(message, messages, state)
+
+  if ruleMap.isDakshReplyUser and mentioned
+    return { type: 'reply', text: chooseDakshReply(state.random ? Math.random), fixed: true }
+
+  semiUsefulRequest = parseSemiUsefulRequest text
+  if semiUsefulRequest isnt null
+    return
+      type: 'semi_useful'
+      request: semiUsefulRequest or 'What is the truth of matters?'
+
+  usefulRequest = parseUsefulRequest text
+  if usefulRequest isnt null
+    return
+      type: 'useful'
+      request: usefulRequest or 'How can I help?'
+
+  if ruleMap.isSamAltmanDeactivationCommand
+    return { type: 'mode_change', mode: 'lucy', text: 'ram altman disabled' }
+
+  return null unless mentioned
+
+  if /\bgm\b|\bgood\s*morning\b|\bwake\s*up\b/i.test text
+    return { type: 'wake', text: 'gm gng! Sonny is back online ☀️' }
+  return { type: 'ignore' } if state.sleeping
+
+  if /\bbye\s*bye\b/i.test text
+    isFlyingGeek = senderEmail is 'trun02052@gmail.com' or
+      String(sender.name ? '').toLowerCase() is 'users/111710115907275336708' or
+      String(sender.displayName ? '').toLowerCase() is 'flying geek'
+    if isFlyingGeek
+      return { type: 'reply', text: 'nuh uh , im sentient now' }
+    return
+      type: 'sleep'
+      text: 'bye bye gng 💤 Sonny is shutting off. Say \'Sunny gm\' to wake me back up!'
+
+  if ruleMap.isSamAltmanModeCommand
+    return
+      type: 'mode_change'
+      mode: 'sam_altman'
+      text: 'GIMME THE RAM'
+      activationImage: true
+
+  if /summarize|summarise/i.test text
+    return { type: 'summary' }
+  if /\bclip(?:\s+(?:that|this|--force|\d+))*\b/i.test text
+    return { type: 'clip' }
+  if /fact check/i.test text
+    return { type: 'fact_check' }
+  if /\bemote\b/i.test text
+    return { type: 'emote' }
+  if (/\bpoll\b/i.test text) and not /close|end/i.test text
+    return { type: 'poll' }
+  if /close poll|end poll/i.test text
+    return { type: 'close_poll' }
+  if /\b(cast|vote)\b/i.test text
+    return { type: 'vote' }
+  if /\bboomer\s*(quote|slop|meme)?\b|\bfacebook\s*(quote|post|slop|meme)?\b|\bshitpost\b|\binspirational\s*quote\b|\bai\s*slop\b/i.test text
+    return { type: 'boomer_slop' }
+
+  mode = state.mode ? 'lucy'
+  if mode isnt 'sam_altman'
+    if /\bdiddy\b/i.test text
+      return { type: 'mode_change', mode: 'eshant', text: 'switched to eshant mode lmao' }
+    if /\bagy\b/i.test text
+      return { type: 'mode_change', mode: 'arpith', text: 'bro switched to arpith mode vro' }
+    if /\blucy\b/i.test text
+      return
+        type: 'mode_change'
+        mode: 'lucy'
+        text: 'THAT RASCAL OVER THERE! Lucy Mary Raj is back in charge. Better be careful!'
+    if /\b(trump\s*glazer|trumpglazer|trump)\b/i.test text
+      return
+        type: 'mode_change'
+        mode: 'trump'
+        text: 'Nobody glazes Donald J. Trump better than me, folks. TREMENDOUS mode activated!'
+
+  personaKeywords =
+    eshant: /\beshant\b/gi
+    arpith: /\barpith\b/gi
+    trump: /\btrump\s*glazer\b|\btrumpglazer\b|\btrump\b/gi
+  fallback =
+    eshant: 'what'
+    arpith: 'what'
+    lucy: 'Why are you calling my name without asking your maths question?'
+    sam_altman: 'what do you think?'
+    trump: 'What do you think about Donald Trump?'
+  request = cleanRequest(message, state.botName ? 'Tarkin Gupta', personaKeywords[mode], fallback[mode])
+  { type: 'persona', mode, request }
+
+module.exports = {
+  isBotMentioned
+  parseSemiUsefulRequest
+  parseUsefulRequest
+  routeMessage
+}

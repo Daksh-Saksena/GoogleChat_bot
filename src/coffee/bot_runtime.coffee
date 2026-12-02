@@ -1,0 +1,390 @@
+fsDefault = require 'node:fs'
+os = require 'node:os'
+path = require 'node:path'
+{ buildQuotedReplyBody, formatConversationContext, isBotMessage, isReplyToBot } = require './conversation_memory'
+{ formatPings } = require './chat_formatting'
+{ handle_clip_request } = require './clip_service'
+{ generateSummary, buildSummaryInput, formatSummaryMessage } = require './summary'
+{ generatePersonaReply } = require './personas'
+{ create_social_commands } = require './social_commands'
+{
+  MAX_SEARCH_MESSAGES
+  run_semi_useful_assistant
+  search_chat_messages
+  run_useful_assistant
+} = require './useful_mode'
+{ generateBoomerSlopPost } = require './boomer_slop'
+{ firstReplyMessage } = require './reply_formatting'
+{ routeMessage } = require './message_router'
+
+DEFAULT_SOURCE_SPACE = 'spaces/AAQAwjqNQNY'
+DEFAULT_DESTINATION_SPACE = 'spaces/AAQAZRUbksc'
+ALLOWED_MODES = new Set ['eshant', 'arpith', 'lucy', 'sam_altman', 'trump']
+IMAGE_EXTENSIONS =
+  'image/jpeg': '.jpg'
+  'image/png': '.png'
+  'image/gif': '.gif'
+  'image/webp': '.webp'
+  'image/bmp': '.bmp'
+  'image/tiff': '.tif'
+  'image/svg+xml': '.svg'
+  'image/heic': '.heic'
+  'image/heif': '.heif'
+  'image/avif': '.avif'
+  'image/x-icon': '.ico'
+  'image/vnd.microsoft.icon': '.ico'
+
+readFileOr = (fs, filename, fallback) ->
+  try
+    fs.readFileSync filename, 'utf8'
+  catch error
+    if error.code is 'ENOENT' then fallback else throw error
+
+delay = (milliseconds) -> new Promise (resolve) -> setTimeout resolve, milliseconds
+
+class BotRuntime
+  constructor: (options = {}) ->
+    @api = options.api
+    @client = options.client
+    @model = options.model ? process.env.OPENAI_MODEL ? 'gpt-4.1-mini'
+    @sourceSpace = options.sourceSpace ? process.env.SOURCE_SPACE ? DEFAULT_SOURCE_SPACE
+    @destinationSpace = options.destinationSpace ? process.env.DESTINATION_SPACE ? DEFAULT_DESTINATION_SPACE
+    @botEmail = String(options.botEmail ? process.env.BOT_EMAIL ? 'tarkingupta@gmail.com').toLowerCase()
+    @botName = options.botName ? process.env.BOT_NAME ? 'Tarkin Gupta'
+    pollSeconds = Number(options.pollInterval ? process.env.POLL_INTERVAL ? 5)
+    throw new TypeError('POLL_INTERVAL must be a positive number.') unless Number.isFinite(pollSeconds) and pollSeconds > 0
+    @pollInterval = pollSeconds * 1000
+    @stateDirectory = options.stateDirectory ? process.cwd()
+    @sleepFile = options.sleepFile ? path.join(@stateDirectory, 'bot_sleep_state.txt')
+    @modeFile = options.modeFile ? path.join(@stateDirectory, 'bot_persona_mode.txt')
+    @pollFile = options.pollFile ? path.join(@stateDirectory, 'active_poll.json')
+    @activationImage = options.activationImage ? path.join(@stateDirectory, 'a6Dr0X9_460s.jpg')
+    @fs = options.fs ? fsDefault
+    @fetch = options.fetch ? globalThis.fetch
+    @random = options.random ? Math.random
+    @logger = options.logger ? console
+    @router = options.router ? routeMessage
+    @lastSeenTime = null
+    @stopRequested = false
+
+    throw new TypeError('An API adapter client is required.') unless typeof @api?.request is 'function'
+    throw new TypeError('An OpenAI Responses client is required.') unless typeof @client?.responses?.create is 'function'
+
+    @social = create_social_commands
+      client: @client
+      model: @model
+      get_latest_messages: (limit) => @getLatestMessages limit
+      post_reply_to_source: (text, message) => @postReply text, message
+      search_tenor_gif: (query) => @searchTenorGif query
+      poll_storage_path: @pollFile
+      fs: @fs
+      bot_email: @botEmail
+      bot_name: @botName
+
+    @clipCallbacks =
+      readMessage: (name) => @api.request 'get_message', { name }
+      listMessages: (params) => @api.request 'list_messages', Object.assign({ parent: @sourceSpace }, params)
+      uploadImage: (attachment) => @uploadClipImage attachment
+      createDestinationMessage: (space, body) => @api.request 'create_message', { parent: space, body }
+      replyToTrigger: (text, message) => @postReply text, message
+
+  getLatestMessages: (limit = 20) ->
+    messages = []
+    seenTokens = new Set()
+    pageToken = null
+    while messages.length < limit
+      params =
+        parent: @sourceSpace
+        pageSize: Math.min(limit - messages.length, 1000)
+        orderBy: 'createTime desc'
+      params.pageToken = pageToken if pageToken
+      response = await @api.request 'list_messages', params
+      pageMessages = response?.messages ? []
+      messages.push ...pageMessages.slice(0, limit - messages.length)
+      nextToken = response?.nextPageToken
+      break unless nextToken and pageMessages.length and not seenTokens.has(nextToken)
+      seenTokens.add nextToken
+      pageToken = nextToken
+    messages
+
+  postReply: (text, sourceMessage) ->
+    formatted = formatPings text
+    body = buildQuotedReplyBody formatted, sourceMessage
+    @api.request 'create_message',
+      parent: @sourceSpace
+      body: body
+
+  postActivation: (text, sourceMessage) ->
+    image = await @api.request 'upload_media',
+      parent: @sourceSpace
+      file_path: @activationImage
+      filename: path.basename(@activationImage)
+      content_type: 'image/jpeg'
+    body = buildQuotedReplyBody formatPings(text), sourceMessage
+    body.attachment = [image]
+    @api.request 'create_message',
+      parent: @sourceSpace
+      body: body
+
+  postSummary: (summary) ->
+    @api.request 'create_message',
+      parent: @destinationSpace
+      body:
+        text: formatSummaryMessage(summary)
+
+  readMode: ->
+    mode = readFileOr(@fs, @modeFile, 'lucy').trim().toLowerCase()
+    if ALLOWED_MODES.has(mode) then mode else 'lucy'
+
+  writeMode: (mode) ->
+    throw new TypeError("Unsupported persona mode: #{mode}") unless ALLOWED_MODES.has mode
+    @fs.writeFileSync @modeFile, mode, 'utf8'
+
+  readSleeping: ->
+    readFileOr(@fs, @sleepFile, 'awake').trim().toLowerCase() is 'sleeping'
+
+  writeSleeping: (sleeping) ->
+    value = if sleeping then 'sleeping' else 'awake'
+    @fs.writeFileSync @sleepFile, value, 'utf8'
+
+  findQuotedBotMessage: (message, history) ->
+    quotedName = message.quotedMessageMetadata?.name
+    return false unless quotedName
+    existing = history.find (item) -> item.name is quotedName
+    return isBotMessage(existing, @botEmail, @botName) if existing
+    try
+      quoted = await @api.request 'get_message', { name: quotedName }
+      history.push quoted if quoted
+      isBotMessage quoted, @botEmail, @botName
+    catch error
+      @logger.error "Could not inspect quoted Chat message #{quotedName}: #{error.message}"
+      false
+
+  findThreadHistory: (message, history) ->
+    return history unless message.thread?.name
+    return history if isReplyToBot(message, history, @botEmail, @botName)
+
+    threadName = message.thread.name
+    pageToken = null
+    seenTokens = new Set()
+    threadMessages = []
+    try
+      loop
+        params =
+          parent: @sourceSpace
+          pageSize: 1000
+          filter: "thread.name = \"#{threadName}\""
+        params.pageToken = pageToken if pageToken
+        response = await @api.request 'list_messages', params
+        threadMessages.push ...(response?.messages ? [])
+        nextToken = response?.nextPageToken
+        break unless nextToken and not seenTokens.has(nextToken)
+        seenTokens.add nextToken
+        pageToken = nextToken
+    catch error
+      @logger.error "Could not inspect Google Chat thread #{threadName}: #{error.message}"
+      return history
+    seenNames = new Set(history.map (item) -> item.name).filter(Boolean)
+    for item in threadMessages
+      continue if item.name and seenNames.has(item.name)
+      history.push item
+      seenNames.add item.name if item.name
+    history
+
+  route: (message, messages) ->
+    history = messages.slice()
+    quotedBotMessage = await @findQuotedBotMessage message, history
+    history = await @findThreadHistory message, history
+    state =
+      mode: @readMode()
+      sleeping: @readSleeping()
+      botEmail: @botEmail
+      botName: @botName
+      quotedBotMessage: quotedBotMessage
+      random: @random
+    @router message, history, state
+
+  handleMessage: (message, messages) ->
+    senderEmail = String(message.sender?.email ? '').toLowerCase()
+    return if senderEmail is @botEmail
+    action = await @route message, messages
+    return unless action
+    await @executeAction action, message, messages
+
+  handleClip: (message) ->
+    handle_clip_request message, @clipCallbacks,
+      sourceSpace: @sourceSpace
+      destinationSpace: @destinationSpace
+
+  uploadClipImage: (attachment) ->
+    contentName = String(attachment.contentName ? 'image').replace(/\\/g, '/').split('/').pop() or 'image'
+    extension = path.extname(contentName)
+    directory = @fs.mkdtempSync path.join(os.tmpdir(), 'sonny-clip-')
+    filePath = path.join directory, "attachment#{extension}"
+    try
+      resourceName = attachment.attachmentDataRef?.resourceName
+      driveFileId = attachment.driveDataRef?.driveFileId
+      unless resourceName or driveFileId
+        throw new Error('The image attachment must contain a supported Google media reference.')
+      downloadParams = { file_path: filePath }
+      if resourceName then downloadParams.resource_name = resourceName else downloadParams.drive_file_id = driveFileId
+      downloaded = await @api.request 'download_media', downloadParams
+      filename = contentName
+      unless path.extname filename
+        filename += IMAGE_EXTENSIONS[downloaded.content_type] ? ''
+      @api.request 'upload_media',
+        parent: @destinationSpace
+        file_path: filePath
+        filename: filename
+        content_type: downloaded.content_type
+    finally
+      try
+        @fs.unlinkSync filePath
+      catch error
+        throw error unless error.code is 'ENOENT'
+      @fs.rmdirSync directory
+
+  getContext: (message, messages) ->
+    formatConversationContext messages.slice(), message, 20
+
+  buildUsefulToolHandlers: (message) ->
+    search_chat_history: ({ query }) =>
+      unless typeof query is 'string' and query.trim() and query.length <= 200
+        throw new TypeError('A chat-history search query must be text with 1 to 200 characters.')
+      recent = await @getLatestMessages MAX_SEARCH_MESSAGES
+      search_chat_messages recent, query, 5
+
+    post_chat_message: ({ text }) =>
+      unless typeof text is 'string' and text.trim() and text.length <= 4000
+        throw new TypeError('The message to post must contain 1 to 4000 characters.')
+      result = await @postReply text.trim(), message
+      "Message posted as #{result?.name} in the source space."
+
+    create_poll: ({ question, options }) =>
+      senderName = message.sender?.displayName ? 'Someone'
+      @social.create_poll question, options, senderName, message
+
+    clip_recent_messages: ({ count }) =>
+      unless Number.isInteger(count) and count >= 1 and count <= 25
+        throw new TypeError('Clip count must be between 1 and 25.')
+      trigger = Object.assign {}, message, { text: "Sonny clip that #{count}" }
+      await @handleClip trigger
+      "Started clipping #{count} recent messages in the background."
+
+    summarize_recent_chat: (arguments_) =>
+      throw new TypeError('The summarize action does not accept arguments.') if Object.keys(arguments_ ? {}).length
+      recent = await @getLatestMessages 50
+      conversation = buildSummaryInput recent.reverse()
+      throw new Error('There are no recent messages to summarize.') unless conversation
+      result = await @postSummary await generateSummary(@client, @model, conversation)
+      "Recent chat summary posted as #{result?.name} to the destination space."
+
+  executeAction: (action, message, messages) ->
+    switch action.type
+      when 'ignore' then return
+      when 'reply' then await @postReply action.text, message
+      when 'wake'
+        @writeSleeping false
+        await @postReply action.text, message
+      when 'sleep'
+        @writeSleeping true
+        await @postReply action.text, message
+      when 'mode_change'
+        @writeMode action.mode
+        if action.activationImage
+          await @postActivation action.text, message
+        else
+          await @postReply action.text, message
+      when 'summary'
+        recent = await @getLatestMessages 50
+        conversation = buildSummaryInput recent.reverse()
+        summary = await generateSummary @client, @model, conversation
+        await @postSummary summary
+      when 'clip'
+        @handleClip(message).catch (error) =>
+          @logger.error "Clip handling failed: #{error.message}"
+      when 'fact_check' then await @social.handle_fact_check_request message
+      when 'emote' then await @social.handle_emote_request message
+      when 'poll' then await @social.handle_poll_request message
+      when 'vote' then await @social.handle_vote_request message
+      when 'close_poll' then await @social.handle_close_poll_request message
+      when 'boomer_slop'
+        text = await generateBoomerSlopPost @client, @model, (query) => @searchTenorGif(query)
+        await @postReply text, message
+      when 'semi_useful'
+        [context, sender] = @getContext message, messages
+        prompt = "Query from #{sender}: #{action.request}\n\nRecent group context:\n#{context}"
+        answer = await run_semi_useful_assistant @client, @model, prompt
+        await @postReply answer, message
+      when 'useful'
+        [context, sender] = @getContext message, messages
+        prompt = "Request from #{sender}: #{action.request}\n\nRecent group context:\n#{context}"
+        answer = await run_useful_assistant(
+          @client,
+          @model,
+          prompt,
+          @buildUsefulToolHandlers(message)
+        )
+        await @postReply answer, message
+      when 'persona'
+        mode = action.mode
+        if mode isnt 'sam_altman' and Math.floor(@random() * 20) is 0
+          text = await generateBoomerSlopPost @client, @model, (query) => @searchTenorGif(query)
+          await @postReply text, message
+          return
+        [context, sender] = @getContext message, messages
+        replies = await generatePersonaReply @client, @model, mode, action.request, sender, context
+        first = firstReplyMessage replies
+        await @postReply first, message if first
+      else
+        throw new Error("Unsupported bot action: #{action.type}")
+
+  searchTenorGif: (query) ->
+    return null unless typeof @fetch is 'function'
+    try
+      url = "https://tenor.com/search/#{encodeURIComponent(query)}-gifs"
+      response = await @fetch url,
+        headers:
+          'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
+        signal: AbortSignal.timeout(5000)
+      throw new Error("HTTP #{response.status}.") unless response.ok
+      html = await response.text()
+      matches = Array.from(html.matchAll(/href="(\/view\/[^"]+-gif-\d+)"/g), (match) -> match[1])
+      unique = Array.from(new Set(matches)).slice(0, 8)
+      if unique.length then "https://tenor.com#{unique[Math.floor(@random() * unique.length)]}" else null
+    catch error
+      @logger.error "Tenor search failed: #{error.message}"
+      null
+
+  initialize: ->
+    initial = await @getLatestMessages 1
+    @lastSeenTime = if initial[0]?.createTime then Date.parse(initial[0].createTime) else -Infinity
+
+  pollOnce: ->
+    messages = await @getLatestMessages 20
+    messages.reverse()
+    for message in messages
+      continue unless message.createTime
+      messageTime = Date.parse message.createTime
+      throw new Error("Invalid Google Chat message timestamp: #{message.createTime}") if Number.isNaN messageTime
+      continue if messageTime <= @lastSeenTime
+      @lastSeenTime = messageTime
+      try
+        await @handleMessage message, messages
+      catch error
+        @logger.error "Failed to process Google Chat message #{message.name ? 'unknown'}: #{error.message}"
+    messages
+
+  run: ->
+    await @initialize() if @lastSeenTime is null
+    while not @stopRequested
+      try
+        await @pollOnce()
+      catch error
+        @logger.error "Error while checking Google Chat messages: #{error.message}"
+      await delay @pollInterval
+
+  stop: ->
+    @stopRequested = true
+
+module.exports = { BotRuntime, DEFAULT_SOURCE_SPACE, DEFAULT_DESTINATION_SPACE }
