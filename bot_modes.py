@@ -3,22 +3,17 @@ import re
 
 SAM_ALTMAN_ACTIVATION_TEXT = "GIMME THE RAM"
 SAM_ALTMAN_DEACTIVATION_TEXT = "ram altman disabled"
-ESHANT_USER_ID = "users/106475513799107614379"
-ESHANT_EMAIL = "eshant.sonhar@gmail.com"
-ESHANT_REPLY_TEXT = "we dont want all that talk over there"
+DAKSH_REPLY_EMAIL = "dakshsaksena2011@gmail.com"
+DAKSH_REPLY_TEXTS = (
+    "meet me after 3 over there",
+    "ill get back to you tomorrow",
+)
 
 
-def is_eshant_reply_user(sender):
+def is_daksh_reply_user(sender):
     if not sender:
         return False
-    name = (sender.get("name") or "").strip().casefold()
-    email = (sender.get("email") or "").strip().casefold()
-    display_name = (sender.get("displayName") or "").strip().casefold()
-    return (
-        name == ESHANT_USER_ID.casefold()
-        or email == ESHANT_EMAIL.casefold()
-        or "eshant" in display_name
-    )
+    return (sender.get("email") or "").strip().casefold() == DAKSH_REPLY_EMAIL
 
 
 def is_sam_altman_mode_command(text):
