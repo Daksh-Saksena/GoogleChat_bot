@@ -88,7 +88,7 @@ run = ->
   authUrl = oauth.generateAuthUrl
     access_type: 'offline'
     prompt: 'consent'
-    state
+    state: state
     scope: SCOPES[kind]
 
   console.log 'Open this URL in a browser to authorize the bot:'
