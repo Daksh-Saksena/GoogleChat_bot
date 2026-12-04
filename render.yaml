@@ -1,0 +1,13 @@
+services:
+  - type: worker
+    name: tarkin-gupta-summarybot
+    runtime: docker
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    envVars:
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: GOOGLE_USER_TOKEN_JSON
+        sync: false
+      - key: GOOGLE_BOT_TOKEN_JSON
+        sync: false

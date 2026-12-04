@@ -31,24 +31,15 @@ The following files contain private tokens and credentials and **are excluded fr
 
 ---
 
-## 3. Create Background Worker on Render
+## 3. Deploy a Docker Background Worker on Render
 
-1. Log into your [Render Dashboard](https://dashboard.render.com).
-2. Click **New +** > **Background Worker**.
-3. Connect your repository.
-4. Configure service settings:
-   - **Name**: `tarkin-gupta-summarybot` (or your preferred name)
-   - **Region**: Select your preferred region (e.g. Frankfurt, Oregon, Singapore)
-   - **Branch**: `main`
-   - **Runtime**: `Python 3`
-   - **Build Command**:
-     ```bash
-     pip install -r requirements.txt
-     ```
-   - **Start Command**:
-     ```bash
-     python summarize_chat.py
-     ```
+The bot requires Node.js, npm dependencies, Perl, and Free Pascal. Deploy it with the repository's `Dockerfile`; a native Python service does not install these runtime dependencies.
+
+1. In Render, create a Blueprint from this repository and deploy `render.yaml`.
+2. Set `OPENAI_API_KEY`, `GOOGLE_USER_TOKEN_JSON`, and `GOOGLE_BOT_TOKEN_JSON` when prompted. Keep these values private.
+3. If replacing an existing worker, stop the old worker before starting the new one to avoid running two pollers against the same chat.
+
+The Dockerfile installs the runtime dependencies, installs the locked npm and Python packages, builds the Pascal helper, and starts `summarize_chat.py`.
 
 ---
 
@@ -58,7 +49,7 @@ In the **Environment** tab of your Render service, add the following variables:
 
 | Variable Name | Value | Description |
 |---|---|---|
-| `OPENAI_API_KEY` | `sk-...` | Your OpenAI API key |
+| `OPENAI_API_KEY` | Your OpenAI API key | Responses API access |
 | `OPENAI_MODEL` | `gpt-4.1-mini` | The OpenAI model to use |
 | `GOOGLE_USER_TOKEN_JSON` | `{"token": ...}` | Complete JSON contents of your local `token.json` |
 | `GOOGLE_BOT_TOKEN_JSON` | `{"token": ...}` | Complete JSON contents of your local `bot_token.json` |
