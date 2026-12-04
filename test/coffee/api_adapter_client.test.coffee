@@ -16,3 +16,18 @@ test 'API adapter client forwards operations to the in-process adapter', ->
   strictEqual calls.length, 1
   strictEqual calls[0].operation, 'list_messages'
   strictEqual calls[0].parent, 'spaces/a'
+
+test 'API adapter client defers constructing the Google client until first use', ->
+  initialized = false
+  adapter =
+    dispatch: -> Promise.resolve { ready: true }
+  client = new ApiAdapterClient
+    adapterFactory: ->
+      initialized = true
+      adapter
+
+  strictEqual initialized, false
+  result = await client.request 'list_messages', parent: 'spaces/a'
+
+  strictEqual result.ready, true
+  strictEqual initialized, true

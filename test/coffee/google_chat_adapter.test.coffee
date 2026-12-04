@@ -11,6 +11,7 @@ path = require 'node:path'
   createOAuthClient
   loadGoogleCredentials
   normalizeOAuthCredentials
+  normalizeTokenCredentials
 } = require '../../src/coffee/google_chat_adapter'
 
 makeAdapter = (options = {}) ->
@@ -81,9 +82,25 @@ test 'creates Google OAuth clients from the configured user token', ->
   deepStrictEqual calls,
     [
       { clientId: 'client', clientSecret: 'secret' }
-      { credentials: token }
+      { credentials: { refresh_token: 'refresh' } }
     ]
   strictEqual client instanceof FakeOAuth2, true
+
+test 'normalizes Google OAuth token fields from existing credential files', ->
+  expiry = '2026-12-04T10:00:00Z'
+  normalized = normalizeTokenCredentials
+    token: 'access'
+    refresh_token: 'refresh'
+    token_type: 'Bearer'
+    scopes: ['scope-a', 'scope-b']
+    expiry: expiry
+
+  deepStrictEqual normalized,
+    access_token: 'access'
+    refresh_token: 'refresh'
+    token_type: 'Bearer'
+    scope: 'scope-a scope-b'
+    expiry_date: Date.parse(expiry)
 
 test 'stores refreshable authorized-user credentials for runtime use', ->
   tokens = { access_token: 'access', refresh_token: 'refresh' }

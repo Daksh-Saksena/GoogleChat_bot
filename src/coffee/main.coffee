@@ -17,9 +17,6 @@ server = http.createServer (request, response) ->
     response.writeHead 404, 'Content-Type': 'text/plain'
     response.end 'Not found\n'
 
-server.listen port, '0.0.0.0', ->
-  console.log "Health check HTTP server listening on port #{port}..."
-
 stop = ->
   runtime.stop()
   api.close()
@@ -28,7 +25,12 @@ stop = ->
 process.once 'SIGINT', stop
 process.once 'SIGTERM', stop
 
-runtime.run().catch (error) ->
-  console.error "Bot runtime stopped: #{error.stack ? error.message}"
-  stop()
-  process.exitCode = 1
+startRuntime = ->
+  runtime.run().catch (error) ->
+    console.error "Bot runtime stopped: #{error.stack ? error.message}"
+    stop()
+    process.exitCode = 1
+
+server.listen port, '0.0.0.0', ->
+  console.log "Health check HTTP server listening on port #{port}..."
+  setImmediate startRuntime

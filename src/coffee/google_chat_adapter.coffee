@@ -51,8 +51,22 @@ loadGoogleCredentials = (filename, envName, environ = process.env, fileSystem = 
 createOAuthClient = (google, filename, envName, environ, fileSystem) ->
   credentials = loadGoogleCredentials filename, envName, environ, fileSystem
   client = new google.auth.OAuth2 credentials.client_id, credentials.client_secret
-  client.setCredentials credentials
+  client.setCredentials normalizeTokenCredentials(credentials)
   client
+
+normalizeTokenCredentials = (credentials) ->
+  normalized =
+    access_token: credentials.access_token ? credentials.token
+    refresh_token: credentials.refresh_token
+    token_type: credentials.token_type
+    scope: credentials.scope ? (if Array.isArray(credentials.scopes) then credentials.scopes.join(' ') else credentials.scopes)
+
+  expiryDate = if credentials.expiry_date? then Number(credentials.expiry_date) else NaN
+  expiryDate = Date.parse(credentials.expiry) if not Number.isFinite(expiryDate) and credentials.expiry
+  normalized.expiry_date = expiryDate if Number.isFinite expiryDate
+
+  Object.fromEntries Object.entries(normalized).filter ([key, value]) ->
+    value isnt undefined and value isnt null
 
 normalizeOAuthCredentials = (tokens, client) ->
   unless tokens?.refresh_token
@@ -220,4 +234,5 @@ module.exports = {
   createOAuthClient
   loadGoogleCredentials
   normalizeOAuthCredentials
+  normalizeTokenCredentials
 }
