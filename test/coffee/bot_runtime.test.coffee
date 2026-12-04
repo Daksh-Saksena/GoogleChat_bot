@@ -103,7 +103,7 @@ test 'clip image transfer downloads to a temp path, uploads it, and removes it',
   strictEqual calls[1].params.content_type, 'image/png'
   strictEqual fs.existsSync(uploadedPath), false
 
-test 'Daksh receives a fixed reply in every persona mode', ->
+test 'Daksh receives the normal generated persona reply', ->
   for mode in ['eshant', 'arpith', 'lucy', 'sam_altman', 'trump']
     files = new Map [['mode.txt', mode], ['sleep.txt', 'awake']]
     mockFs =
@@ -121,7 +121,7 @@ test 'Daksh receives a fixed reply in every persona mode', ->
       text: 'Sonny hello'
       sender: email: 'dakshsaksena2011@gmail.com'
     await runtime.handleMessage message, [message]
-    strictEqual calls[0].params.body.text, 'ill get back to you tomorrow'
+    strictEqual calls[0].params.body.text, 'reply'
 
 test 'Eshant receives the normal generated persona reply', ->
   files = new Map [['mode.txt', 'eshant'], ['sleep.txt', 'awake']]

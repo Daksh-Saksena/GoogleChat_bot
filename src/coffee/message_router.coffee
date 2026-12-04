@@ -1,7 +1,6 @@
 {
   isReplyToBot
 } = require './conversation_memory'
-{ chooseDakshReply } = require './reply_texts'
 { runBotRules } = require './perl_rules'
 
 parseSemiUsefulRequest = (text) ->
@@ -58,16 +57,12 @@ routeMessage = (message, messages = [], state = {}) ->
 
   text = String(message.text ? '')
   checks = [
-    { name: 'isDakshReplyUser', sender }
     { name: 'isSamAltmanModeCommand', text }
     { name: 'isSamAltmanDeactivationCommand', text }
   ]
   rules = runBotRules(checks).results
   ruleMap = Object.fromEntries rules.map((entry) -> [entry.name, entry.result])
   mentioned = isBotMentioned(message, messages, state)
-
-  if ruleMap.isDakshReplyUser and mentioned
-    return { type: 'reply', text: chooseDakshReply(state.random ? Math.random), fixed: true }
 
   semiUsefulRequest = parseSemiUsefulRequest text
   if semiUsefulRequest isnt null

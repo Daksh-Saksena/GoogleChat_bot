@@ -17,31 +17,19 @@ test 'Eshant uses the normal active persona route', ->
     mode: 'eshant'
     request: 'what do you think?'
 
-test 'Daksh receives one of the fixed replies before sleep and mode routing', ->
+test 'Daksh receives normal command and persona routing instead of a fixed reply', ->
   action = routeMessage(
     text: 'Sonny useful tell me a joke'
     sender: email: 'dakshsaksena2011@gmail.com'
   , [],
     mode: 'sam_altman'
-    sleeping: true
+    sleeping: false
     botEmail: 'bot@example.com'
-    random: -> 0.75
   )
 
   deepStrictEqual action,
-    type: 'reply'
-    text: 'ill get back to you tomorrow'
-    fixed: true
-
-test 'Daksh receives no fixed reply unless the bot was addressed', ->
-  action = routeMessage(
-    text: 'hello group'
-    sender: email: 'dakshsaksena2011@gmail.com'
-  , [],
-    botEmail: 'bot@example.com'
-  )
-
-  deepStrictEqual action, null
+    type: 'useful'
+    request: 'tell me a joke'
 
 test 'persona and control commands are routed in their original order', ->
   action = routeMessage(
