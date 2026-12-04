@@ -14,7 +14,7 @@
   split_clip_text
 } = require '../../src/coffee/chat_clips'
 
-test 'clip request count and force variants retain Python behavior', ->
+test 'clip request count and force variants retain existing behavior', ->
   strictEqual get_clip_count(text: 'Sonny clip 1000'), 1000
   strictEqual get_clip_count(text: 'Sonny clip --force 1000'), 1000
   strictEqual get_clip_count(text: 'Sonny clip that --force 1000'), 1000

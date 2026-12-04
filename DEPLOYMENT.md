@@ -1,6 +1,6 @@
 # Tarkin Gupta (SummaryBot) - Cloud Deployment Guide (Render)
 
-This repository is set up to run continuously as a **Background Worker** on [Render](https://render.com).
+This repository runs as a **Docker Web Service** on [Render](https://render.com), with `/health` as its health-check endpoint.
 
 ---
 
@@ -31,15 +31,15 @@ The following files contain private tokens and credentials and **are excluded fr
 
 ---
 
-## 3. Deploy a Docker Background Worker on Render
+## 3. Deploy the Docker Web Service on Render
 
-The bot requires Node.js, npm dependencies, Perl, and Free Pascal. Deploy it with the repository's `Dockerfile`; a native Python service does not install these runtime dependencies.
+The bot requires Node.js, npm dependencies, Perl, and Free Pascal. Deploy it with the repository's `Dockerfile`; a native runtime does not install the full toolchain.
 
-1. In Render, create a Blueprint from this repository and deploy `render.yaml`.
-2. Set `OPENAI_API_KEY`, `GOOGLE_USER_TOKEN_JSON`, and `GOOGLE_BOT_TOKEN_JSON` when prompted. Keep these values private.
-3. If replacing an existing worker, stop the old worker before starting the new one to avoid running two pollers against the same chat.
+1. Use the existing Render service or create a Blueprint from this repository and deploy `render.yaml`.
+2. Set `OPENAI_API_KEY`, `GOOGLE_USER_TOKEN_JSON`, and `GOOGLE_BOT_TOKEN_JSON`. Keep these values private.
+3. Configure the service runtime as Docker, using `./Dockerfile` and `.` as the Docker context. A Git push alone does not change a service's runtime.
 
-The Dockerfile installs the runtime dependencies, installs the locked npm and Python packages, builds the Pascal helper, and starts `summarize_chat.py`.
+The Dockerfile installs the runtime dependencies and locked npm packages, builds the Pascal helper, and starts the bot with `npm start`.
 
 ---
 
@@ -67,11 +67,11 @@ Instead of setting `GOOGLE_USER_TOKEN_JSON` and `GOOGLE_BOT_TOKEN_JSON` environm
 1. In your Render service, navigate to **Environment** > **Secret Files**.
 2. Add filename `token.json` and paste the contents of your local `token.json`.
 3. Add filename `bot_token.json` and paste the contents of your local `bot_token.json`.
-`summarize_chat.py` will automatically detect and load from them.
+The bot automatically loads these files when the corresponding environment variables are not set.
 
 ## 6. Google Drive image clipping
 
-The user token needs the `https://www.googleapis.com/auth/drive.readonly` scope to copy images attached as Google Drive files. After updating the bot, rerun `auth.py`, approve the additional permission, and replace `GOOGLE_USER_TOKEN_JSON` (or the `token.json` Secret File) with the newly generated token. The bot can then copy both Drive-backed images and images uploaded directly to Google Chat, including supported GIF attachments. The Google account used for this token must also have access to each attached Drive image.
+The user token needs the `https://www.googleapis.com/auth/drive.readonly` scope to copy images attached as Google Drive files. Run `npm run auth:user`, approve the requested permissions, and replace `GOOGLE_USER_TOKEN_JSON` (or the `token.json` Secret File) with the generated token. The bot can then copy both Drive-backed images and images uploaded directly to Google Chat, including supported GIF attachments. The Google account used for this token must also have access to each attached Drive image.
 
 Clip requests run on a dedicated background worker so normal Chat polling and replies continue while a clip is prepared. Large clips are split into ordered Highlights messages below Chat's message-size limit, and image attachments are distributed across those messages. Google Chat's 200 MB per-file upload limit still applies.
 

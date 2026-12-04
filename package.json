@@ -8,11 +8,14 @@
   "scripts": {
     "build": "coffee --compile --output dist src/coffee && coffee scripts/build_delphi.coffee",
     "start": "node -r coffeescript/register src/coffee/main.coffee",
+    "auth:user": "node -r coffeescript/register scripts/google_auth.coffee user",
+    "auth:bot": "node -r coffeescript/register scripts/google_auth.coffee bot",
     "test": "npm run build && node -r coffeescript/register --test test/coffee/*.test.coffee"
   },
   "dependencies": {
     "coffeescript": "^2.7.1",
     "dotenv": "^18.0.10",
+    "googleapis": "^191.0.0",
     "openai": "^7.68.0"
   }
 }

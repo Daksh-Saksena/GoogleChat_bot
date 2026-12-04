@@ -26,17 +26,14 @@ Always a work in progress. We are constantly adding new features, personas, and 
 
 ## How to set it up
 
-You need Python 3, Node.js (20+), Free Pascal (`fp-compiler`), and Perl installed, or you can just run the `Dockerfile`.
+You need Node.js (20+), Perl, and Free Pascal (`fp-compiler`) installed, or you can run the `Dockerfile`.
 
 1. Clone the repo and install dependencies:
    ```bash
    git clone https://github.com/Daksh-Saksena/GoogleChat_bot.git
    cd GoogleChat_bot
-   npm install
+   npm ci
    npm run build
-   python3 -m venv .venv
-   source .venv/bin/activate
-   pip install -r requirements.txt
    ```
 
 2. Create a `.env` file with your keys and Google Chat space IDs:
@@ -49,15 +46,14 @@ You need Python 3, Node.js (20+), Free Pascal (`fp-compiler`), and Perl installe
    BOT_NAME=Tarkin Gupta
    ```
 
-3. Set up Google Chat OAuth tokens (`token.json` for reading messages and `bot_token.json` for posting as the bot, or pass them as `GOOGLE_USER_TOKEN_JSON` and `GOOGLE_BOT_TOKEN_JSON` env vars on Render). More details are in [DEPLOYMENT.md](DEPLOYMENT.md).
+3. Set up Google Chat OAuth tokens with `npm run auth:user` and `npm run auth:bot` (`token.json` for reading messages and `bot_token.json` for posting, or set `GOOGLE_USER_TOKEN_JSON` and `GOOGLE_BOT_TOKEN_JSON` in Render). More details are in [DEPLOYMENT.md](DEPLOYMENT.md).
 
 4. Run the bot:
    ```bash
-   python3 summarize_chat.py
+   npm start
    ```
 
 5. Run tests:
    ```bash
    npm test
-   python3 -m unittest discover -s test
    ```

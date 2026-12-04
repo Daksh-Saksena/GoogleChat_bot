@@ -1,9 +1,12 @@
 services:
-  - type: worker
+  - type: web
     name: tarkin-gupta-summarybot
     runtime: docker
+    plan: free
+    region: singapore
     dockerfilePath: ./Dockerfile
     dockerContext: .
+    healthCheckPath: /health
     envVars:
       - key: OPENAI_API_KEY
         sync: false
