@@ -184,7 +184,7 @@ class BotRuntime
     catch error
       @logger.error "Could not inspect Google Chat thread #{threadName}: #{error.message}"
       return history
-    seenNames = new Set(history.map (item) -> item.name).filter(Boolean)
+    seenNames = new Set((history.map (item) -> item.name).filter(Boolean))
     for item in threadMessages
       continue if item.name and seenNames.has(item.name)
       history.push item

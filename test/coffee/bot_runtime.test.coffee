@@ -141,3 +141,22 @@ test 'Eshant receives the normal generated persona reply', ->
     sender: email: 'eshant.sonhar@gmail.com', displayName: 'Eshant'
   await runtime.handleMessage message, [message]
   strictEqual calls[0].params.body.text, 'reply'
+
+test 'findThreadHistory deduplicates existing messages without throwing', ->
+  { runtime } = makeRuntime()
+  runtime.api =
+    request: (operation, params) ->
+      if operation is 'list_messages'
+        return {
+          messages: [
+            { name: 'spaces/source/messages/1', text: 'already seen' }
+            { name: 'spaces/source/messages/2', text: 'from thread' }
+          ]
+        }
+      {}
+  history = await runtime.findThreadHistory(
+    { name: 'spaces/source/messages/1', thread: { name: 'spaces/source/threads/t1' } },
+    [{ name: 'spaces/source/messages/1', text: 'already seen' }]
+  )
+  strictEqual history.length, 2
+  strictEqual history[1].name, 'spaces/source/messages/2'
