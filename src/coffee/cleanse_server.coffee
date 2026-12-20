@@ -209,11 +209,25 @@ handleCleanseRequest = (request, response, api) ->
       adapter = api.getAdapter()
       messages = await fetchAllHighlightsMessages adapter
       state = loadState()
+      decisions = Object.assign {}, (state.decisions ? {})
+
+      # Also sync already-posted messages from Cleansed Highlights so redeploys never lose kept items
+      try
+        cleansedMessages = await fetchAllHighlightsMessages adapter, CLEANSED_SPACE
+        postedTexts = new Set(cleansedMessages.map((m) -> String(m.text ? '').trim()).filter(Boolean))
+        for msg in messages
+          continue if decisions[msg.name]
+          formatted = formatKeptMessageText(msg).trim()
+          if formatted and postedTexts.has(formatted)
+            decisions[msg.name] = { decision: 'keep', postedTo: CLEANSED_SPACE }
+      catch syncError
+        console.error "Could not sync Cleansed Highlights space: #{syncError.message}"
+
       sendJson response, 200,
         total: messages.length
         highlightsSpace: HIGHLIGHTS_SPACE
         targetSpace: CLEANSED_SPACE
-        decisions: state.decisions ? {}
+        decisions: decisions
         messages: messages
     catch error
       sendJson response, 500, { error: error.message }

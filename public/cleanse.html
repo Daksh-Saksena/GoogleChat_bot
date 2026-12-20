@@ -395,12 +395,28 @@
     const toastEl = document.getElementById('toast');
     const TARGET_SPACE_LABEL = 'Cleansed Highlights';
 
+    const STORAGE_KEY = 'highlights_cleanse_decisions_v1';
     let allMessages = [];
     let decisions = {};
     let queue = [];
     let historyStack = [];
     let busy = false;
     let toastTimer = null;
+
+    function saveLocalDecisions() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(decisions));
+      } catch (_) {}
+    }
+
+    function loadLocalDecisions() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        return raw ? JSON.parse(raw) : {};
+      } catch (_) {
+        return {};
+      }
+    }
 
     function showToast(text, isError = false) {
       toastEl.textContent = text;
@@ -614,6 +630,7 @@
         if (!resp.ok) throw new Error(data.error || 'Request failed');
 
         decisions[current.name] = { decision };
+        saveLocalDecisions();
         historyStack.push(queue.shift());
         if (decision === 'keep') {
           showToast(data.posted?.skipped ? 'Already in Cleansed Highlights' : `Kept & posted to ${TARGET_SPACE_LABEL}!`);
@@ -647,7 +664,8 @@
       const data = await resp.json();
       if (!resp.ok) throw new Error(data.error || 'Failed to load messages');
       allMessages = data.messages || [];
-      decisions = data.decisions || {};
+      decisions = Object.assign({}, loadLocalDecisions(), data.decisions || {});
+      saveLocalDecisions();
       queue = allMessages.filter(m => !decisions[m.name]);
       renderStack();
     }
@@ -656,6 +674,7 @@
       if (!confirm('Reset your cleanse progress and review all messages again?')) return;
       await fetch('/api/cleanse/reset', { method: 'POST' });
       decisions = {};
+      saveLocalDecisions();
       historyStack = [];
       queue = allMessages.slice();
       renderStack();
