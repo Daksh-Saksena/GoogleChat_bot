@@ -2,6 +2,7 @@ fs = require 'node:fs'
 fsp = require 'node:fs/promises'
 os = require 'node:os'
 path = require 'node:path'
+{ pipeline } = require 'node:stream/promises'
 { URL } = require 'node:url'
 { image_attachments } = require './chat_clips'
 
@@ -148,18 +149,25 @@ postKeptMessageToSpace = (adapter, message, targetSpace) ->
       for att, idx in imageAttachments
         safeName = path.basename(String(att.contentName ? "image-#{idx + 1}.png")).replace(/[^\w.-]+/g, '_')
         tempPath = path.join tempDir, "#{idx}-#{safeName}"
-        downloadParams = { file_path: tempPath }
-        if att.resourceName
-          downloadParams.resource_name = att.resourceName
-        else
-          downloadParams.drive_file_id = att.driveFileId
-        downloaded = await adapter.dispatch Object.assign({ operation: 'download_media' }, downloadParams)
+        mediaUrl =
+          if att.resourceName
+            "https://chat.googleapis.com/v1/media/#{encodeURIComponent(att.resourceName).replace(/%2F/gi, '/')}?alt=media"
+          else
+            "https://www.googleapis.com/drive/v3/files/#{encodeURIComponent(att.driveFileId)}?alt=media&supportsAllDrives=true"
+        mediaResp = await adapter.userAuth.request
+          url: mediaUrl
+          responseType: 'stream'
+          timeout: 60_000
+        await pipeline mediaResp.data, fs.createWriteStream(tempPath)
+        respType = String(mediaResp.headers['content-type'] ? mediaResp.headers.get?('content-type') ? '')
+          .split(';', 1)[0].trim().toLowerCase()
+        uploadType = if respType.startsWith('image/') then respType else (att.contentType or 'image/png')
         uploaded = await adapter.dispatch
           operation: 'upload_media'
           parent: targetSpace
-          file_path: downloaded.file_path
+          file_path: tempPath
           filename: safeName
-          content_type: downloaded.content_type or att.contentType or 'image/png'
+          content_type: uploadType
         uploadedAttachments.push uploaded
   finally
     if tempDir
