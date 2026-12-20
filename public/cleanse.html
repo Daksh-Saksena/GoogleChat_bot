@@ -364,11 +364,8 @@
         <span class="pill discard" id="discardedPill">Trash: 0</span>
       </div>
       <div class="space-bar">
-        <label for="spaceSelect">Cleansed Group:</label>
-        <select id="spaceSelect">
-          <option value="">Loading spaces...</option>
-        </select>
-        <button class="btn-small" id="refreshSpacesBtn" title="Refresh Google Chat spaces">Refresh</button>
+        <span class="pill keep" style="font-size: 12px;">Target: Cleansed Highlights</span>
+        <span style="flex: 1;"></span>
         <button class="btn-small" id="resetBtn" title="Reset swipe progress">Reset</button>
       </div>
     </div>
@@ -392,11 +389,11 @@
 
   <script>
     const stage = document.getElementById('stage');
-    const spaceSelect = document.getElementById('spaceSelect');
     const progressPill = document.getElementById('progressPill');
     const keptPill = document.getElementById('keptPill');
     const discardedPill = document.getElementById('discardedPill');
     const toastEl = document.getElementById('toast');
+    const TARGET_SPACE_LABEL = 'Cleansed Highlights';
 
     let allMessages = [];
     let decisions = {};
@@ -593,15 +590,6 @@
 
     async function swipe(decision, existingCard = null) {
       if (busy || queue.length === 0) return;
-      const targetSpace = spaceSelect.value;
-      if (decision === 'keep' && !targetSpace) {
-        showToast('Pick a Cleansed Group in the top bar first!', true);
-        if (existingCard) {
-          existingCard.style.transform = '';
-          existingCard.querySelector('.stamp.keep').style.opacity = 0;
-        }
-        return;
-      }
 
       const current = queue[0];
       const card = existingCard || stage.querySelector('.card:not(.next-preview)');
@@ -619,17 +607,16 @@
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
             message: current,
-            decision,
-            targetSpace
+            decision
           })
         });
         const data = await resp.json();
         if (!resp.ok) throw new Error(data.error || 'Request failed');
 
-        decisions[current.name] = { decision, postedTo: decision === 'keep' ? targetSpace : null };
+        decisions[current.name] = { decision };
         historyStack.push(queue.shift());
         if (decision === 'keep') {
-          showToast(data.posted?.skipped ? 'Already in cleansed group' : 'Kept & posted to cleansed group!');
+          showToast(data.posted?.skipped ? 'Already in Cleansed Highlights' : `Kept & posted to ${TARGET_SPACE_LABEL}!`);
         }
       } catch (err) {
         showToast(`Error: ${err.message}`, true);
@@ -655,29 +642,6 @@
       showToast('Back to previous message');
     }
 
-    async function loadSpaces() {
-      const resp = await fetch('/api/cleanse/spaces');
-      const data = await resp.json();
-      if (!resp.ok) throw new Error(data.error || 'Failed to load spaces');
-      spaceSelect.innerHTML = '';
-
-      const placeholder = document.createElement('option');
-      placeholder.value = '';
-      placeholder.textContent = '-- Select new cleansed group --';
-      spaceSelect.appendChild(placeholder);
-
-      for (const s of (data.spaces || [])) {
-        if (s.name === data.highlightsSpace) continue;
-        const opt = document.createElement('option');
-        opt.value = s.name;
-        opt.textContent = `${s.displayName} (${s.name})`;
-        spaceSelect.appendChild(opt);
-      }
-      if (data.defaultTargetSpace) {
-        spaceSelect.value = data.defaultTargetSpace;
-      }
-    }
-
     async function loadMessages() {
       const resp = await fetch('/api/cleanse/messages');
       const data = await resp.json();
@@ -685,9 +649,6 @@
       allMessages = data.messages || [];
       decisions = data.decisions || {};
       queue = allMessages.filter(m => !decisions[m.name]);
-      if (data.targetSpace && !spaceSelect.value) {
-        spaceSelect.value = data.targetSpace;
-      }
       renderStack();
     }
 
@@ -705,9 +666,6 @@
     document.getElementById('keepBtn').addEventListener('click', () => swipe('keep'));
     document.getElementById('undoBtn').addEventListener('click', undoLast);
     document.getElementById('resetBtn').addEventListener('click', resetProgress);
-    document.getElementById('refreshSpacesBtn').addEventListener('click', () => {
-      loadSpaces().then(() => showToast('Spaces refreshed')).catch(e => showToast(e.message, true));
-    });
 
     document.addEventListener('keydown', (e) => {
       if (e.target.tagName === 'SELECT' || e.target.tagName === 'INPUT') return;
@@ -716,7 +674,7 @@
       else if (e.key.toLowerCase() === 'z' || e.key === 'Backspace') undoLast();
     });
 
-    Promise.all([loadSpaces(), loadMessages()]).catch(err => {
+    loadMessages().catch(err => {
       stage.innerHTML = `<div class="empty-state"><h2>Failed to load</h2><p>${err.message}</p></div>`;
     });
   </script>

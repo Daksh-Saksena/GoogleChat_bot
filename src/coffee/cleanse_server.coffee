@@ -8,6 +8,7 @@ path = require 'node:path'
 PUBLIC_DIR = path.resolve __dirname, '..', '..', 'public'
 STATE_FILE = path.resolve 'cleanse_state.json'
 HIGHLIGHTS_SPACE = process.env.DESTINATION_SPACE ? 'spaces/AAQAZRUbksc'
+CLEANSED_SPACE = process.env.CLEANSED_SPACE ? 'spaces/AAQAF538ZSA'
 BOT_NAME = process.env.BOT_NAME ? 'Tarkin Gupta'
 
 sendJson = (response, statusCode, payload) ->
@@ -54,7 +55,7 @@ loadState = ->
       return parsed if parsed and typeof parsed is 'object'
   catch error
     console.error "Could not load cleanse state: #{error.message}"
-  { targetSpace: process.env.CLEANSED_SPACE ? '', decisions: {} }
+  { targetSpace: CLEANSED_SPACE, decisions: {} }
 
 saveState = (state) ->
   try
@@ -189,19 +190,10 @@ handleCleanseRequest = (request, response, api) ->
     return true
 
   if request.method is 'GET' and pathname is '/api/cleanse/spaces'
-    try
-      adapter = api.getAdapter()
-      res = await adapter.userChat.spaces.list pageSize: 100
-      spaces = (res?.data?.spaces ? [])
-        .filter (s) -> s?.spaceType is 'SPACE'
-        .map (s) -> { name: s.name, displayName: s.displayName ? s.name }
-      state = loadState()
-      sendJson response, 200,
-        highlightsSpace: HIGHLIGHTS_SPACE
-        defaultTargetSpace: state.targetSpace or process.env.CLEANSED_SPACE or ''
-        spaces: spaces
-    catch error
-      sendJson response, 500, { error: error.message }
+    sendJson response, 200,
+      highlightsSpace: HIGHLIGHTS_SPACE
+      defaultTargetSpace: CLEANSED_SPACE
+      spaces: [{ name: CLEANSED_SPACE, displayName: 'Cleansed Highlights' }]
     return true
 
   if request.method is 'GET' and pathname is '/api/cleanse/messages'
@@ -212,7 +204,7 @@ handleCleanseRequest = (request, response, api) ->
       sendJson response, 200,
         total: messages.length
         highlightsSpace: HIGHLIGHTS_SPACE
-        targetSpace: state.targetSpace or process.env.CLEANSED_SPACE or ''
+        targetSpace: CLEANSED_SPACE
         decisions: state.decisions ? {}
         messages: messages
     catch error
@@ -250,13 +242,13 @@ handleCleanseRequest = (request, response, api) ->
       payload = await readJsonBody request
       message = payload?.message
       decision = payload?.decision
-      targetSpace = String(payload?.targetSpace ? '').trim()
+      targetSpace = CLEANSED_SPACE
       unless message?.name and decision in ['keep', 'discard']
         sendJson response, 400, { error: 'Invalid decision payload.' }
         return true
 
       state = loadState()
-      state.targetSpace = targetSpace if targetSpace
+      state.targetSpace = targetSpace
       state.decisions ?= {}
       previous = state.decisions[message.name]
 
