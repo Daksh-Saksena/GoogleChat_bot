@@ -16,5 +16,4 @@ dist/
 *.o
 *.ppu
 *.exe
-cleanse_state.json
 
