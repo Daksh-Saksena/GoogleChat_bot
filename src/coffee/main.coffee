@@ -3,6 +3,7 @@ http = require 'node:http'
 { OpenAI } = require 'openai'
 { ApiAdapterClient } = require './api_adapter_client'
 { BotRuntime } = require './bot_runtime'
+{ handleCleanseRequest } = require './cleanse_server'
 
 port = Number process.env.PORT ? 10000
 api = new ApiAdapterClient()
@@ -13,9 +14,18 @@ server = http.createServer (request, response) ->
   if request.url is '/' or request.url is '/health'
     response.writeHead 200, 'Content-Type': 'text/plain'
     response.end 'Tarkin Gupta SummaryBot is running 24/7!\n'
-  else
-    response.writeHead 404, 'Content-Type': 'text/plain'
-    response.end 'Not found\n'
+    return
+
+  handleCleanseRequest(request, response, api)
+    .then (handled) ->
+      return if handled or response.writableEnded
+      response.writeHead 404, 'Content-Type': 'text/plain'
+      response.end 'Not found\n'
+    .catch (error) ->
+      console.error "HTTP request error: #{error.stack ? error.message}"
+      unless response.writableEnded
+        response.writeHead 500, 'Content-Type': 'text/plain'
+        response.end 'Internal server error\n'
 
 stop = ->
   runtime.stop()
