@@ -130,12 +130,21 @@ test 'minigames support coinflip, dice, slots with max wager 50, cooldown, and r
   strictEqual slotsJackpot.delta, 50
   strictEqual slotsJackpot.newScore, 65
 
+  rouletteGreen = playSocialCreditMinigame { userId, game: 'roulette', choice: 'green', wager: 10 }, (-> 0.01), stateFile, 25_000
+  strictEqual rouletteGreen.delta, 140
+
+  rpsTie = playSocialCreditMinigame { userId, game: 'rps', choice: 'rock', wager: 10 }, (-> 0.01), stateFile, 30_000
+  strictEqual rpsTie.delta, 0
+
+  crashWin = playSocialCreditMinigame { userId, game: 'crash', choice: '2', wager: 10 }, (-> 0.8), stateFile, 35_000
+  strictEqual crashWin.delta, 10
+
   # Cooldown blocks rapid spam within 3s
   { throws } = require 'node:assert'
-  throws (-> playSocialCreditMinigame { userId, game: 'coinflip', choice: 'heads', wager: 10 }, (-> 0.1), stateFile, 21_000), /Slow down/
+  throws (-> playSocialCreditMinigame { userId, game: 'coinflip', choice: 'heads', wager: 10 }, (-> 0.1), stateFile, 36_000), /Slow down/
 
   # Wager over 50 is rejected
-  throws (-> playSocialCreditMinigame { userId, game: 'coinflip', choice: 'heads', wager: 100 }, (-> 0.1), stateFile, 25_000), /between 1 and 50/
+  throws (-> playSocialCreditMinigame { userId, game: 'coinflip', choice: 'heads', wager: 100 }, (-> 0.1), stateFile, 40_000), /between 1 and 50/
 
   # Reset restores everyone to 0
   resetSocialCreditState stateFile

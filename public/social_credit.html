@@ -269,7 +269,7 @@
         <div class="games-grid">
           <div class="game-box">
             <h3>🪙 Coinflip</h3>
-            <p>50/50 double or nothing.</p>
+            <p>50/50 double or nothing (+1x).</p>
             <div class="game-actions">
               <button class="btn primary" onclick="playGame('coinflip', 'heads')">Heads</button>
               <button class="btn primary" onclick="playGame('coinflip', 'tails')">Tails</button>
@@ -277,11 +277,24 @@
           </div>
 
           <div class="game-box">
-            <h3>🎲 Dice (High / Low)</h3>
-            <p>High = 4-6, Low = 1-3.</p>
+            <h3>🎲 Dice High / Low</h3>
+            <p>High = 4-6, Low = 1-3 (+1x).</p>
             <div class="game-actions">
               <button class="btn primary" onclick="playGame('dice', 'high')">High (4-6)</button>
               <button class="btn primary" onclick="playGame('dice', 'low')">Low (1-3)</button>
+            </div>
+          </div>
+
+          <div class="game-box">
+            <h3>🎯 Lucky Number</h3>
+            <p>Guess exact 1-6 for +5x!</p>
+            <div class="game-actions">
+              <button class="btn primary" onclick="playGame('lucky_number', '1')">1</button>
+              <button class="btn primary" onclick="playGame('lucky_number', '2')">2</button>
+              <button class="btn primary" onclick="playGame('lucky_number', '3')">3</button>
+              <button class="btn primary" onclick="playGame('lucky_number', '4')">4</button>
+              <button class="btn primary" onclick="playGame('lucky_number', '5')">5</button>
+              <button class="btn primary" onclick="playGame('lucky_number', '6')">6</button>
             </div>
           </div>
 
@@ -290,6 +303,81 @@
             <p>Pair = +0.5x, Triple = +5x!</p>
             <div class="game-actions">
               <button class="btn primary" onclick="playGame('slots', 'spin')">Spin Reels</button>
+            </div>
+          </div>
+
+          <div class="game-box">
+            <h3>🔴 Roulette</h3>
+            <p>Red/Black = +1x, Green 0 = +14x!</p>
+            <div class="game-actions">
+              <button class="btn primary" onclick="playGame('roulette', 'red')">Red</button>
+              <button class="btn primary" onclick="playGame('roulette', 'black')">Black</button>
+              <button class="btn primary" onclick="playGame('roulette', 'green')">0 Green</button>
+            </div>
+          </div>
+
+          <div class="game-box">
+            <h3>🃏 Higher / Lower</h3>
+            <p>Guess if next card beats current (+1x).</p>
+            <div class="game-actions">
+              <button class="btn primary" onclick="playGame('high_low', 'higher')">Higher</button>
+              <button class="btn primary" onclick="playGame('high_low', 'lower')">Lower</button>
+            </div>
+          </div>
+
+          <div class="game-box">
+            <h3>✂️ Rock Paper Scissors</h3>
+            <p>Beat Sonny (+1x, tie = 0).</p>
+            <div class="game-actions">
+              <button class="btn primary" onclick="playGame('rps', 'rock')">Rock</button>
+              <button class="btn primary" onclick="playGame('rps', 'paper')">Paper</button>
+              <button class="btn primary" onclick="playGame('rps', 'scissors')">Scissors</button>
+            </div>
+          </div>
+
+          <div class="game-box">
+            <h3>💣 Mines (1-Click)</h3>
+            <p>3 Gems (+0.4x), 1 Bomb (-1x).</p>
+            <div class="game-actions">
+              <button class="btn primary" onclick="playGame('mines', '1')">Tile 1</button>
+              <button class="btn primary" onclick="playGame('mines', '2')">Tile 2</button>
+              <button class="btn primary" onclick="playGame('mines', '3')">Tile 3</button>
+              <button class="btn primary" onclick="playGame('mines', '4')">Tile 4</button>
+            </div>
+          </div>
+
+          <div class="game-box">
+            <h3>🎡 Wheel of Fortune</h3>
+            <p>Spin for 2x, 1x, 0.5x, Push, or Bust.</p>
+            <div class="game-actions">
+              <button class="btn primary" onclick="playGame('wheel', 'spin')">Spin Wheel</button>
+            </div>
+          </div>
+
+          <div class="game-box">
+            <h3>🃏 Blackjack Lite</h3>
+            <p>Beat Sonny's hand (21 = +1.5x).</p>
+            <div class="game-actions">
+              <button class="btn primary" onclick="playGame('blackjack', 'deal')">Deal Hand</button>
+            </div>
+          </div>
+
+          <div class="game-box">
+            <h3>🚀 Rocket Crash</h3>
+            <p>Pick cashout multiplier before crash!</p>
+            <div class="game-actions">
+              <button class="btn primary" onclick="playGame('crash', '1.5')">1.5x</button>
+              <button class="btn primary" onclick="playGame('crash', '2')">2x</button>
+              <button class="btn primary" onclick="playGame('crash', '3')">3x</button>
+              <button class="btn primary" onclick="playGame('crash', '5')">5x</button>
+            </div>
+          </div>
+
+          <div class="game-box">
+            <h3>⚡ Double Up (High Risk)</h3>
+            <p>35% chance for +2x, 65% lose -1x.</p>
+            <div class="game-actions">
+              <button class="btn primary" onclick="playGame('double_up', 'go')">Risk It</button>
             </div>
           </div>
         </div>
@@ -356,6 +444,18 @@
       </div>
       <div id="leaderboard">
         <div class="empty">Loading leaderboard...</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>📜 Rules of Gambling & Payouts</span>
+      </div>
+      <div class="casino-body" style="font-size: 13px; color: var(--muted); line-height: 1.6;">
+        <div><strong style="color: var(--text);">General Rules:</strong> Everyone starts at <strong>0</strong>. Max wager per round or friend bet is <strong>50 social credit</strong> (minimum 1). Minigames have a <strong>3-second cooldown</strong> to prevent spam. Negative balances are allowed (debt!).</div>
+        <div><strong style="color: var(--text);">12 Minigames:</strong> Coinflip (+1x) • Dice High/Low (+1x) • Lucky Number 1-6 (+5x) • Mini Slots (Pair +0.5x, Triple +5x) • Roulette (Red/Black +1x, Green 0 +14x) • Higher/Lower (+1x, tie 0) • Rock Paper Scissors (+1x, tie 0) • Mines (75% gem +0.4x, 25% bomb -1x) • Wheel of Fortune (up to +2x) • Blackjack Lite (+1x, 21 = +1.5x) • Rocket Crash (1.5x to 5x) • Double Up (35% for +2x).</div>
+        <div><strong style="color: var(--text);">1v1 Friend Duels:</strong> Challenge any friend for 1-50 pts. When they click Accept & Roll, both roll 1-100 and the winner takes +wager from the loser.</div>
+        <div><strong style="color: var(--text);">Stock Polymarket:</strong> Pick a live ticker (e.g. NVDA, AAPL, BTC-USD), bet UP or DOWN, and pick a timer. Once your friend accepts and the timer finishes, click Settle Now to pay the winner from live Yahoo Finance prices.</div>
       </div>
     </div>
 

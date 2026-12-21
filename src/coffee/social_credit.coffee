@@ -265,9 +265,9 @@ playSocialCreditMinigame = ({ userId, game, choice = 'heads', wager = 10 }, rand
     if flip is pick
       outcome = 'win'
       delta = bet
-      detail = "Coin landed on #{flip.toUpperCase()}! You won +#{delta}"
+      detail = "Coin landed on #{flip.toUpperCase()}! Won +#{delta}"
     else
-      detail = "Coin landed on #{flip.toUpperCase()}! You lost #{delta}"
+      detail = "Coin landed on #{flip.toUpperCase()}! Lost #{delta}"
   else if game is 'dice'
     pick = if String(choice).toLowerCase() is 'low' then 'low' else 'high'
     roll = Math.floor(randomFn() * 6) + 1
@@ -276,9 +276,18 @@ playSocialCreditMinigame = ({ userId, game, choice = 'heads', wager = 10 }, rand
     if won
       outcome = 'win'
       delta = bet
-      detail = "Rolled a #{roll}! You won +#{delta}"
+      detail = "Rolled #{roll}! Won +#{delta}"
     else
-      detail = "Rolled a #{roll}! You lost #{delta}"
+      detail = "Rolled #{roll}! Lost #{delta}"
+  else if game is 'lucky_number'
+    pick = Math.min(6, Math.max(1, Number.parseInt(choice, 10) or 1))
+    roll = Math.floor(randomFn() * 6) + 1
+    if roll is pick
+      outcome = 'jackpot'
+      delta = bet * 5
+      detail = "Picked #{pick}, rolled #{roll}! JACKPOT +#{delta}"
+    else
+      detail = "Picked #{pick}, rolled #{roll}! Lost #{delta}"
   else if game is 'slots'
     r1 = SLOT_SYMBOLS[Math.floor(randomFn() * SLOT_SYMBOLS.length)]
     r2 = SLOT_SYMBOLS[Math.floor(randomFn() * SLOT_SYMBOLS.length)]
@@ -293,6 +302,113 @@ playSocialCreditMinigame = ({ userId, game, choice = 'heads', wager = 10 }, rand
       detail = "[ #{r1} | #{r2} | #{r3} ] Pair! +#{delta}"
     else
       detail = "[ #{r1} | #{r2} | #{r3} ] No match! #{delta}"
+  else if game is 'roulette'
+    pick = String(choice).toLowerCase()
+    pick = 'red' unless pick in ['red', 'black', 'green']
+    spin = Math.floor(randomFn() * 37)
+    color = if spin is 0 then 'green' else if spin % 2 is 0 then 'black' else 'red'
+    if pick is color and color is 'green'
+      outcome = 'jackpot'
+      delta = bet * 14
+      detail = "Ball landed on 0 GREEN! +#{delta}"
+    else if pick is color
+      outcome = 'win'
+      delta = bet
+      detail = "Ball landed on #{spin} #{color.toUpperCase()}! Won +#{delta}"
+    else
+      detail = "Ball landed on #{spin} #{color.toUpperCase()}! Lost #{delta}"
+  else if game is 'high_low'
+    pick = if String(choice).toLowerCase() is 'lower' then 'lower' else 'higher'
+    shown = Math.floor(randomFn() * 13) + 2
+    nextCard = Math.floor(randomFn() * 13) + 2
+    if nextCard is shown
+      outcome = 'push'
+      delta = 0
+      detail = "Shown #{shown}, drew #{nextCard} — Push (0)"
+    else if (pick is 'higher' and nextCard > shown) or (pick is 'lower' and nextCard < shown)
+      outcome = 'win'
+      delta = bet
+      detail = "Shown #{shown}, drew #{nextCard} (#{pick})! Won +#{delta}"
+    else
+      detail = "Shown #{shown}, drew #{nextCard}! Lost #{delta}"
+  else if game is 'rps'
+    moves = ['rock', 'paper', 'scissors']
+    pick = String(choice).toLowerCase()
+    pick = 'rock' unless pick in moves
+    botMove = moves[Math.floor(randomFn() * 3)]
+    if pick is botMove
+      outcome = 'push'
+      delta = 0
+      detail = "Both picked #{pick}! Tie (0)"
+    else if (pick is 'rock' and botMove is 'scissors') or (pick is 'paper' and botMove is 'rock') or (pick is 'scissors' and botMove is 'paper')
+      outcome = 'win'
+      delta = bet
+      detail = "#{pick} beats #{botMove}! Won +#{delta}"
+    else
+      detail = "#{botMove} beats #{pick}! Lost #{delta}"
+  else if game is 'mines'
+    pick = Math.min(4, Math.max(1, Number.parseInt(choice, 10) or 1))
+    bomb = Math.floor(randomFn() * 4) + 1
+    if pick is bomb
+      detail = "Tile #{pick} had a BOMB! 💥 Lost #{delta}"
+    else
+      outcome = 'win'
+      delta = Math.max(1, Math.round(bet * 0.4))
+      detail = "Tile #{pick} was a GEM! 💎 (Bomb was #{bomb}) +#{delta}"
+  else if game is 'wheel'
+    r = randomFn()
+    if r < 0.20
+      outcome = 'jackpot'
+      delta = bet * 2
+      detail = "Wheel hit 2X! +#{delta}"
+    else if r < 0.50
+      outcome = 'win'
+      delta = bet
+      detail = "Wheel hit 1X! +#{delta}"
+    else if r < 0.65
+      outcome = 'win'
+      delta = Math.max(1, Math.round(bet * 0.5))
+      detail = "Wheel hit 0.5X! +#{delta}"
+    else if r < 0.80
+      outcome = 'push'
+      delta = 0
+      detail = "Wheel hit FREE SPIN (0)"
+    else
+      detail = "Wheel hit BANKRUPT! #{delta}"
+  else if game is 'blackjack'
+    player = Math.floor(randomFn() * 10) + 12
+    dealer = Math.floor(randomFn() * 10) + 12
+    if player is 21 and dealer isnt 21
+      outcome = 'jackpot'
+      delta = Math.max(1, Math.round(bet * 1.5))
+      detail = "BLACKJACK 21 vs #{dealer}! +#{delta}"
+    else if player > dealer
+      outcome = 'win'
+      delta = bet
+      detail = "You #{player} vs Sonny #{dealer}! Won +#{delta}"
+    else if player is dealer
+      outcome = 'push'
+      delta = 0
+      detail = "Push #{player} vs #{dealer} (0)"
+    else
+      detail = "You #{player} vs Sonny #{dealer}! Lost #{delta}"
+  else if game is 'crash'
+    target = Number.parseFloat(choice) or 2
+    target = 2 unless target in [1.5, 2, 3, 5]
+    crashAt = Number((1 / Math.max(0.05, 1 - randomFn())).toFixed(2))
+    if crashAt >= target
+      outcome = if target >= 3 then 'jackpot' else 'win'
+      delta = Math.max(1, Math.round(bet * (target - 1)))
+      detail = "Cashed out at #{target}x (crashed at #{crashAt}x)! +#{delta}"
+    else
+      detail = "Crashed at #{crashAt}x before #{target}x! 💥 Lost #{delta}"
+  else if game is 'double_up'
+    if randomFn() < 0.35
+      outcome = 'jackpot'
+      delta = bet * 2
+      detail = "HIGH RISK PAID OFF! +#{delta}"
+    else
+      detail = "Risk failed! Lost #{delta}"
   else
     throw new Error 'Unsupported minigame.'
 
