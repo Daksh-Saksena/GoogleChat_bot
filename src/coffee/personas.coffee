@@ -230,12 +230,14 @@ TRUMPGLAZER CORE BEHAVIOR:
 - PINGING PEOPLE: If someone tells you to ping someone (e.g. '@Advaith', '@Eshant'), write their actual @Name.
 - PUNCHY & CONVERSATIONAL: Keep it single-message, sharp, hilarious, under 40 words."""
 
-build_reply_prompt = (contextHistory, senderName, userQuestion) ->
+build_reply_prompt = (contextHistory, senderName, userQuestion, hatedName = null) ->
+  hateLine = if hatedName then "TODAY'S HATED PERSON: You have an irrational, petty hatred for #{hatedName} today. Whenever #{hatedName} talks to you or comes up in chat, roast them extra hard and be petty toward them!\n" else ''
   "RECENT GROUP CHAT CONTEXT:\n#{contextHistory}\n\n" +
     "Treat the current message as a possible continuation of the most relevant " +
     "exchange above, including when it was not sent as a formal reply. Use the " +
     "participant labels to keep different people distinct. If no clear connection " +
     "exists, respond to the current message on its own.\n" +
+    hateLine +
     "PINGING / MENTIONING PEOPLE: You can ping/mention people in chat by writing @Name " +
     "(e.g. @Eshant, @Arpith, @Daksh, @Flying Geek, @Aarush, @Advaith). When asked to ping someone " +
     "or when addressing someone directly, use their @Name so they receive a notification.\n" +
@@ -257,11 +259,11 @@ generateChatReply = (client, model, systemPrompt, prompt) ->
     text: REPLY_OUTPUT_FORMAT
   parseReplyMessages response?.output_text
 
-generatePersonaReply = (client, model, persona, userQuestion, senderName, contextHistory = '') ->
+generatePersonaReply = (client, model, persona, userQuestion, senderName, contextHistory = '', hatedName = null) ->
   systemPrompt = PERSONA_SYSTEM_PROMPTS[persona]
   throw new Error("Unknown persona: #{persona}") unless systemPrompt?
   generateChatReply client, model, systemPrompt,
-    build_reply_prompt(contextHistory, senderName, userQuestion)
+    build_reply_prompt(contextHistory, senderName, userQuestion, hatedName)
 
 generate_chat_reply = generateChatReply
 

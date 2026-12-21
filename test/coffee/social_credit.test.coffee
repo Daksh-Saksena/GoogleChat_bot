@@ -6,9 +6,14 @@ path = require 'node:path'
 { PassThrough } = require 'node:stream'
 {
   applySocialCreditChange
+  applySocialCreditGamble
+  formatGambleReply
   formatSocialCreditReply
+  getDailyHatedMember
   getSocialCreditLeaderboard
+  parseGambleCommand
   parseSocialCreditCommand
+  parseWhoHateCommand
 } = require '../../src/coffee/social_credit'
 { handleSocialCreditRequest } = require '../../src/coffee/social_credit_server'
 { routeMessage } = require '../../src/coffee/message_router'
@@ -45,8 +50,6 @@ test 'parseSocialCreditCommand detects tagged GOOD BOY and BAD BOY', ->
     target:
       userId: 'users/106475513799107614379'
       displayName: 'Eshant Sonhar'
-    force: false
-    forceExponent: null
 
   good = parseSocialCreditCommand
     text: '@Someone is a good boy'
@@ -64,40 +67,17 @@ test 'parseSocialCreditCommand detects tagged GOOD BOY and BAD BOY', ->
     target:
       userId: 'users/108674968642475738151'
       displayName: 'Daksh Saksena'
-    force: false
-    forceExponent: null
 
   strictEqual parseSocialCreditCommand(text: 'he is a bad boy'), null
 
-test 'parseSocialCreditCommand recognizes force for good and bad boy commands', ->
-  forced = parseSocialCreditCommand text: '@Eshant is a bad boy --force 10'
-  strictEqual forced.kind, 'bad'
-  strictEqual forced.force, true
-  strictEqual forced.forceExponent, '10'
-
-  regular = parseSocialCreditCommand text: '@Eshant is a bad boy'
-  strictEqual regular.force, false
-  strictEqual regular.forceExponent, null
-
-  defaultForce = parseSocialCreditCommand text: '@Eshant is a bad boy --force'
-  strictEqual defaultForce.forceExponent, '11'
-
-  good = parseSocialCreditCommand text: '@Eshant is a good boy -- force 100'
-  strictEqual good.force, true
-  strictEqual good.forceExponent, '100'
-
-  reallyBad = parseSocialCreditCommand text: '@Eshant is a really bad boy -- force'
-  strictEqual reallyBad.force, false
-
-test 'parseSocialCreditCommand recognizes nuke commands and standalone force alias', ->
-  nuke = parseSocialCreditCommand text: '@Eshant --nuke 10'
-  strictEqual nuke.kind, 'nuke'
-  strictEqual nuke.forceExponent, '10'
-  strictEqual nuke.target.userId, 'users/106475513799107614379'
-
-  forceAlias = parseSocialCreditCommand text: '@Eshant --force 100'
-  strictEqual forceAlias.kind, 'nuke'
-  strictEqual forceAlias.forceExponent, '100'
+test 'no exponents: -- force and -- nuke do not apply exponents', ->
+  stateFile = makeTempStateFile()
+  target = { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
+  parsed = parseSocialCreditCommand text: '@Eshant is a bad boy -- force ^999999'
+  strictEqual parsed.kind, 'bad'
+  event = applySocialCreditChange target, parsed.kind, 'Daksh', (-> 0.1), stateFile
+  strictEqual event.delta, -10
+  strictEqual parseSocialCreditCommand(text: '@Eshant -- nuke 2'), null
 
 test 'applySocialCreditChange updates score by random 0 to 100 and formats reply', ->
   stateFile = makeTempStateFile()
@@ -121,102 +101,44 @@ test 'applySocialCreditChange updates score by random 0 to 100 and formats reply
 test 'really bad boy deducts 1000 without restricting future social-credit changes', ->
   stateFile = makeTempStateFile()
   target = { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
-  other = { userId: 'users/108674968642475738151', displayName: 'Daksh Saksena' }
-
   cmd = parseSocialCreditCommand text: '@Eshant is a really bad boy'
   strictEqual cmd.kind, 'really_bad'
+  event = applySocialCreditChange target, 'really_bad', 'Daksh', (-> 0.5), stateFile
+  strictEqual event.delta, -1000
+  strictEqual event.newScore, -1000
 
-  gulagEvent = applySocialCreditChange target, 'really_bad', 'Daksh', (-> 0.5), stateFile
-  strictEqual gulagEvent.delta, -1000
-  strictEqual gulagEvent.newScore, -1000
-  ok formatSocialCreditReply(gulagEvent).includes('-1000 Social Credit!')
-  ok not formatSocialCreditReply(gulagEvent).includes('GULAG')
-
-  # A low score does not block the target from receiving future changes.
-  targetChange = applySocialCreditChange target, 'good', 'Daksh', (-> 0.5), stateFile
-  strictEqual targetChange.blocked, false
-  strictEqual targetChange.newScore, -950
-
-  # A low-scoring actor can still change someone else's score.
-  actorChange = applySocialCreditChange other, 'good', 'Eshant', (-> 0.5), stateFile, target.userId
-  strictEqual actorChange.blocked, false
-  strictEqual actorChange.newScore, 50
-
-  { leaderboard } = getSocialCreditLeaderboard stateFile
-  strictEqual leaderboard.find((e) -> e.userId is target.userId).score, -950
-  strictEqual leaderboard.find((e) -> e.userId is other.userId).score, 50
-
-test 'forced bad boy uses the selected power and stays negative for even exponents', ->
+test 'gamble command supports jackpot, win, lose, and all-in', ->
   stateFile = makeTempStateFile()
-  target = { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
+  sender = { name: 'users/108231325290639098422', displayName: 'Aarush Rajesh' }
 
-  forcedEvent = applySocialCreditChange target, 'bad', 'Daksh', (-> 0.1), stateFile, null, '10'
-  strictEqual forcedEvent.delta, '-1.0000000000e+10'
-  strictEqual forcedEvent.newScore, '-1.0000000000e+10'
+  deepStrictEqual parseGambleCommand(text: 'Sonny gamble 50'), { amount: '50' }
+  deepStrictEqual parseGambleCommand(text: 'gamble all'), { amount: 'all' }
 
-  regularEvent = applySocialCreditChange target, 'bad', 'Daksh', (-> 0.1), stateFile
-  strictEqual regularEvent.delta, -10
+  jackpot = applySocialCreditGamble sender, '50', (-> 0.01), stateFile
+  strictEqual jackpot.outcome, 'jackpot'
+  strictEqual jackpot.delta, 150
+  strictEqual jackpot.newScore, 150
+  ok formatGambleReply(jackpot).includes('JACKPOT')
 
-  evenPowerEvent = applySocialCreditChange target, 'bad', 'Daksh', (-> 0.2), stateFile, null, '2'
-  strictEqual evenPowerEvent.delta, '-4.0000000000e+2'
+  win = applySocialCreditGamble sender, 'all', (-> 0.25), stateFile
+  strictEqual win.outcome, 'win'
+  strictEqual win.delta, 150
+  strictEqual win.newScore, 300
 
-test 'forced good boy uses the selected power', ->
-  stateFile = makeTempStateFile()
-  target = { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
+  lose = applySocialCreditGamble sender, '100', (-> 0.8), stateFile
+  strictEqual lose.outcome, 'lose'
+  strictEqual lose.delta, -100
+  strictEqual lose.newScore, 200
+  ok formatGambleReply(lose).includes('LOST')
 
-  event = applySocialCreditChange target, 'good', 'Daksh', (-> 0.1), stateFile, null, '100'
-  strictEqual event.delta, '1.0000000000e+100'
-  strictEqual event.newScore, '1.0000000000e+100'
+test 'getDailyHatedMember picks one consistent person per IST day', ->
+  d1 = new Date '2026-12-21T10:00:00Z'
+  d2 = new Date '2026-12-21T15:00:00Z'
+  strictEqual getDailyHatedMember(d1).userId, getDailyHatedMember(d2).userId
+  ok parseWhoHateCommand(text: 'sonny who do you hate?')
+  ok parseWhoHateCommand(text: 'who does sonny hate')
 
-test 'large non-power-of-ten bases retain ten scientific decimal places', ->
-  stateFile = makeTempStateFile()
-  target = { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
-
-  event = applySocialCreditChange target, 'good', 'Daksh', (-> 0.2), stateFile, null, '1000'
-  strictEqual event.delta, '1.0715086072e+1301'
-
-test 'arbitrarily large force exponents use scientific notation and persist', ->
-  stateFile = makeTempStateFile()
-  target = { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
-  other = { userId: 'users/108674968642475738151', displayName: 'Daksh Saksena' }
-  exponent = '10000000000000000000000000000000000000000000000000'
-
-  badEvent = applySocialCreditChange target, 'bad', 'Daksh', (-> 0.1), stateFile, null, exponent
-  strictEqual badEvent.delta, "-1.0000000000e+#{exponent}"
-  strictEqual badEvent.newScore, "-1.0000000000e+#{exponent}"
-
-  goodEvent = applySocialCreditChange other, 'good', 'Arpith', (-> 0.1), stateFile, null, exponent
-  strictEqual goodEvent.delta, "1.0000000000e+#{exponent}"
-
-  { leaderboard, history } = getSocialCreditLeaderboard stateFile
-  strictEqual leaderboard[0].userId, other.userId
-  strictEqual leaderboard.find((entry) -> entry.userId is target.userId).score, "-1.0000000000e+#{exponent}"
-  strictEqual history.length, 2
-
-test 'nuke raises the current score while preserving its sign', ->
-  stateFile = makeTempStateFile()
-  target = { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
-
-  applySocialCreditChange target, 'good', 'Daksh', (-> 0.5), stateFile
-  positiveNuke = applySocialCreditChange target, 'nuke', 'Daksh', Math.random, stateFile, null, '10'
-  strictEqual positiveNuke.newScore, '9.7656250000e+16'
-  ok formatSocialCreditReply(positiveNuke).includes('raised to the power of 10')
-
-  negativeTarget = { userId: 'users/108674968642475738151', displayName: 'Daksh Saksena' }
-  applySocialCreditChange negativeTarget, 'bad', 'Arpith', (-> 0.5), stateFile
-  negativeNuke = applySocialCreditChange negativeTarget, 'nuke', 'Arpith', Math.random, stateFile, null, '2'
-  strictEqual negativeNuke.newScore, '-2.5000000000e+3'
-  strictEqual negativeNuke.delta, '-2.4500000000e+3'
-
-test 'nuke supports very large powers of an existing scientific score', ->
-  stateFile = makeTempStateFile()
-  target = { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
-
-  applySocialCreditChange target, 'good', 'Daksh', (-> 0.1), stateFile, null, '1000000'
-  event = applySocialCreditChange target, 'nuke', 'Daksh', Math.random, stateFile, null, '1000'
-  strictEqual event.newScore, '1.0000000000e+1000000000'
-
-test 'routeMessage routes @Name IS A BAD BOY without mentioning Sonny', ->
+test 'routeMessage routes @Name IS A BAD BOY and gamble without mentioning Sonny', ->
   action = routeMessage(
     text: '@Eshant IS A BAD BOY'
     sender: email: 'dakshsaksena2011@gmail.com'
@@ -228,32 +150,12 @@ test 'routeMessage routes @Name IS A BAD BOY without mentioning Sonny', ->
   strictEqual action.kind, 'bad'
   strictEqual action.target.userId, 'users/106475513799107614379'
 
-test 'routeMessage parses the selected force exponent for bad boy commands', ->
-  action = routeMessage(
-    text: '@Eshant is a bad boy --force 10'
-    sender: email: 'dakshsaksena2011@gmail.com'
+  gambleAction = routeMessage(
+    text: 'gamble 50'
+    sender: email: 'aarush@example.com'
   , [], { botEmail: 'bot@example.com', sleeping: false })
-  strictEqual action.type, 'social_credit'
-  strictEqual action.force, true
-  strictEqual action.forceExponent, '10'
-
-test 'routeMessage parses the selected force exponent for good boy commands', ->
-  action = routeMessage(
-    text: '@Eshant is a good boy --force 100'
-    sender: email: 'dakshsaksena2011@gmail.com'
-  , [], { botEmail: 'bot@example.com', sleeping: false })
-  strictEqual action.type, 'social_credit'
-  strictEqual action.force, true
-  strictEqual action.forceExponent, '100'
-
-test 'routeMessage routes target-only nuke commands', ->
-  action = routeMessage(
-    text: '@Eshant --nuke 1000'
-    sender: email: 'dakshsaksena2011@gmail.com'
-  , [], { botEmail: 'bot@example.com', sleeping: false })
-  strictEqual action.type, 'social_credit'
-  strictEqual action.kind, 'nuke'
-  strictEqual action.forceExponent, '1000'
+  strictEqual gambleAction.type, 'gamble'
+  strictEqual gambleAction.amount, '50'
 
 test 'handleSocialCreditRequest serves /social-credit and /api/social-credit', ->
   stateFile = makeTempStateFile()

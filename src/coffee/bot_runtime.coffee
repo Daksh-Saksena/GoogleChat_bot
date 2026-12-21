@@ -14,7 +14,13 @@ path = require 'node:path'
   run_useful_assistant
 } = require './useful_mode'
 { generateBoomerSlopPost } = require './boomer_slop'
-{ applySocialCreditChange, formatSocialCreditReply, resolveSenderId } = require './social_credit'
+{
+  applySocialCreditChange
+  applySocialCreditGamble
+  formatGambleReply
+  formatSocialCreditReply
+  getDailyHatedMember
+} = require './social_credit'
 { firstReplyMessage } = require './reply_formatting'
 { routeMessage } = require './message_router'
 
@@ -314,9 +320,14 @@ class BotRuntime
         await @postReply text, message
       when 'social_credit'
         actorName = message.sender?.displayName ? 'Someone'
-        actorUserId = resolveSenderId message.sender
-        event = applySocialCreditChange action.target, action.kind, actorName, @random, undefined, actorUserId, action.forceExponent
+        event = applySocialCreditChange action.target, action.kind, actorName, @random
         await @postReply formatSocialCreditReply(event), message
+      when 'gamble'
+        event = applySocialCreditGamble message.sender, action.amount, @random
+        await @postReply formatGambleReply(event), message
+      when 'who_hate'
+        hated = getDailyHatedMember()
+        await @postReply "Today I irrationally hate <#{hated.userId}>. 😒", message
       when 'semi_useful'
         [context, sender] = @getContext message, messages
         prompt = "Query from #{sender}: #{action.request}\n\nRecent group context:\n#{context}"
@@ -339,7 +350,8 @@ class BotRuntime
           await @postReply text, message
           return
         [context, sender] = @getContext message, messages
-        replies = await generatePersonaReply @client, @model, mode, action.request, sender, context
+        hated = getDailyHatedMember()
+        replies = await generatePersonaReply @client, @model, mode, action.request, sender, context, hated.displayName
         first = firstReplyMessage replies
         await @postReply first, message if first
       else

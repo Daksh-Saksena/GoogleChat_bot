@@ -2,7 +2,7 @@
   isReplyToBot
 } = require './conversation_memory'
 { runBotRules } = require './perl_rules'
-{ parseSocialCreditCommand } = require './social_credit'
+{ parseGambleCommand, parseSocialCreditCommand, parseWhoHateCommand } = require './social_credit'
 
 parseSemiUsefulRequest = (text) ->
   match = String(text ? '').match /^\s*@?sonny\s+semi[- ]?useful\b[\s,:-]*/i
@@ -81,14 +81,21 @@ routeMessage = (message, messages = [], state = {}) ->
     return { type: 'mode_change', mode: 'lucy', text: 'ram altman disabled' }
 
   unless state.sleeping
+    if parseWhoHateCommand message
+      return { type: 'who_hate' }
+
+    gambleCmd = parseGambleCommand message
+    if gambleCmd
+      return
+        type: 'gamble'
+        amount: gambleCmd.amount
+
     socialCreditCmd = parseSocialCreditCommand message, state
     if socialCreditCmd
       return
         type: 'social_credit'
         kind: socialCreditCmd.kind
         target: socialCreditCmd.target
-        force: socialCreditCmd.force
-        forceExponent: socialCreditCmd.forceExponent
 
   return null unless mentioned
 
