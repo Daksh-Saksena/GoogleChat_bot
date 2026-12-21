@@ -665,7 +665,95 @@ submitRpsMove = (challengeId, userId, move, stateFile = DEFAULT_STATE_FILE, nowM
     loserScore: loser.score
   }
 
-createFriendChallenge = ({ challengerId, opponentId, wager = 10 }, stateFile = DEFAULT_STATE_FILE, nowMs = Date.now()) ->
+DUEL_GAME_ALIASES =
+  duel: 'duel'
+  roll: 'duel'
+  coinflip: 'coinflip'
+  dice: 'dice'
+  lucky: 'lucky_number'
+  lucky_number: 'lucky_number'
+  slots: 'slots'
+  roulette: 'roulette'
+  highlow: 'high_low'
+  high_low: 'high_low'
+  hilo: 'high_low'
+  mines: 'mines'
+  wheel: 'wheel'
+  blackjack: 'blackjack'
+  crash: 'crash'
+  doubleup: 'double_up'
+  double_up: 'double_up'
+
+DUEL_GAME_LABELS =
+  duel: '1–100 Roll Duel'
+  coinflip: 'Coinflip Duel'
+  dice: 'Dice Duel'
+  lucky_number: 'Lucky Number Duel'
+  slots: 'Slots Duel'
+  roulette: 'Roulette Duel'
+  high_low: 'Higher/Lower Duel'
+  mines: 'Mines Duel'
+  wheel: 'Wheel of Fortune Duel'
+  blackjack: 'Blackjack Duel'
+  crash: 'Rocket Crash Duel'
+  double_up: 'Double Up Duel'
+
+rollDuelOutcome = (game, randomFn) ->
+  switch game
+    when 'coinflip'
+      flip = if randomFn() < 0.5 then 'HEADS' else 'TAILS'
+      { score: (if flip is 'HEADS' then 1 else 0), label: flip }
+    when 'dice'
+      roll = Math.floor(randomFn() * 6) + 1
+      { score: roll, label: "rolled #{roll}" }
+    when 'lucky_number'
+      pick = Math.floor(randomFn() * 6) + 1
+      roll = Math.floor(randomFn() * 6) + 1
+      diff = Math.abs(pick - roll)
+      { score: 6 - diff, label: "picked #{pick}, rolled #{roll}" }
+    when 'slots'
+      r1 = Math.floor(randomFn() * SLOT_SYMBOLS.length)
+      r2 = Math.floor(randomFn() * SLOT_SYMBOLS.length)
+      r3 = Math.floor(randomFn() * SLOT_SYMBOLS.length)
+      syms = "[#{SLOT_SYMBOLS[r1]}|#{SLOT_SYMBOLS[r2]}|#{SLOT_SYMBOLS[r3]}]"
+      tier = if r1 is r2 and r2 is r3 then 3 else if r1 is r2 or r2 is r3 or r1 is r3 then 2 else 1
+      { score: tier * 100 + r1 + r2 + r3, label: syms }
+    when 'roulette'
+      spin = Math.floor(randomFn() * 37)
+      color = if spin is 0 then 'GREEN' else if spin % 2 is 0 then 'BLACK' else 'RED'
+      { score: spin, label: "#{spin} #{color}" }
+    when 'high_low'
+      card = Math.floor(randomFn() * 13) + 2
+      { score: card, label: "card #{card}" }
+    when 'mines'
+      bomb = Math.floor(randomFn() * 4) + 1
+      pick = Math.floor(randomFn() * 4) + 1
+      safe = pick isnt bomb
+      { score: (if safe then 1 else 0), label: (if safe then 'GEM 💎' else 'BOMB 💥') }
+    when 'wheel'
+      sectors = [
+        { val: 2, label: '2X' }
+        { val: 1, label: '1X' }
+        { val: 0.5, label: '0.5X' }
+        { val: 0, label: 'FREE' }
+        { val: -1, label: 'BUST' }
+      ]
+      hit = sectors[Math.floor(randomFn() * sectors.length)]
+      { score: hit.val, label: hit.label }
+    when 'blackjack'
+      hand = Math.floor(randomFn() * 10) + 12
+      { score: hand, label: "hand #{hand}" }
+    when 'crash'
+      crashAt = Number((1 / Math.max(0.05, 1 - randomFn())).toFixed(2))
+      { score: crashAt, label: "crashed at #{crashAt}x" }
+    when 'double_up'
+      hit = randomFn() < 0.35
+      { score: (if hit then 1 else 0), label: (if hit then '2X HIT ⚡' else 'MISS 💀') }
+    else
+      roll = Math.floor(randomFn() * 100) + 1
+      { score: roll, label: "rolled #{roll}" }
+
+createFriendChallenge = ({ challengerId, opponentId, wager = 10, game = 'duel' }, stateFile = DEFAULT_STATE_FILE, nowMs = Date.now()) ->
   state = loadSocialCreditState stateFile
   challenger = state.scores[challengerId]
   opponent = state.scores[opponentId]
@@ -676,8 +764,11 @@ createFriendChallenge = ({ challengerId, opponentId, wager = 10 }, stateFile = D
   if not Number.isFinite(bet) or bet < 1
     throw new Error 'Wager must be at least 1 social credit.'
 
+  canonicalGame = DUEL_GAME_ALIASES[String(game ? 'duel').toLowerCase()] ? 'duel'
   challenge =
     id: "#{nowMs}-#{Math.random().toString(36).slice(2, 8)}"
+    type: 'duel'
+    game: canonicalGame
     challengerId: challengerId
     challengerName: challenger.displayName
     opponentId: opponentId
@@ -700,17 +791,19 @@ acceptFriendChallenge = (challengeId, randomFn = Math.random, stateFile = DEFAUL
   opponent = state.scores[challenge.opponentId]
   throw new Error 'Players not found.' unless challenger and opponent
 
-  challengerRoll = Math.floor(randomFn() * 100) + 1
-  opponentRoll = Math.floor(randomFn() * 100) + 1
+  game = challenge.game ? 'duel'
+  cRes = rollDuelOutcome game, randomFn
+  oRes = rollDuelOutcome game, randomFn
   challengerWins =
-    if challengerRoll isnt opponentRoll
-      challengerRoll > opponentRoll
+    if cRes.score isnt oRes.score
+      cRes.score > oRes.score
     else
       randomFn() < 0.5
 
   winner = if challengerWins then challenger else opponent
   loser = if challengerWins then opponent else challenger
   bet = challenge.wager
+  gameLabel = DUEL_GAME_LABELS[game] ? '1–100 Roll Duel'
 
   winner.score = (Number(winner.score) or 0) + bet
   loser.score = (Number(loser.score) or 0) - bet
@@ -725,7 +818,7 @@ acceptFriendChallenge = (challengeId, randomFn = Math.random, stateFile = DEFAUL
       kind: 'duel_win'
       delta: bet
       newScore: winner.score
-      actorName: "Duel vs #{loser.displayName}"
+      actorName: "#{gameLabel} vs #{loser.displayName}"
       timestamp
     }
     {
@@ -734,7 +827,7 @@ acceptFriendChallenge = (challengeId, randomFn = Math.random, stateFile = DEFAUL
       kind: 'duel_lose'
       delta: -bet
       newScore: loser.score
-      actorName: "Duel vs #{winner.displayName}"
+      actorName: "#{gameLabel} vs #{winner.displayName}"
       timestamp
     }
   )
@@ -743,12 +836,14 @@ acceptFriendChallenge = (challengeId, randomFn = Math.random, stateFile = DEFAUL
 
   {
     challenge
+    game
+    gameLabel
     winnerId: winner.userId
     winnerName: winner.displayName
     loserId: loser.userId
     loserName: loser.displayName
-    challengerRoll
-    opponentRoll
+    challengerRoll: cRes.label
+    opponentRoll: oRes.label
     wager: bet
     winnerScore: winner.score
     loserScore: loser.score
@@ -952,10 +1047,18 @@ parseChatDuelCommand = (message, state = {}) ->
     target = extractTaggedTarget message, state.botEmail, state.botName
     if target
       return { action: 'create_rps', target, wager: Number(m[1]) }
+  if m = cleaned.match /\bduel\s+(coinflip|dice|lucky_number|lucky|slots|roulette|high_low|highlow|hilo|mines|wheel|blackjack|crash|double_up|doubleup|roll)\s+(\d+)\b/i
+    target = extractTaggedTarget message, state.botEmail, state.botName
+    if target
+      return { action: 'create', game: DUEL_GAME_ALIASES[m[1].toLowerCase()], target, wager: Number(m[2]) }
+  if m = cleaned.match /\b(coinflip|dice|lucky_number|lucky|slots|roulette|high_low|highlow|hilo|mines|wheel|blackjack|crash|double_up|doubleup)\s+(\d+)\b/i
+    target = extractTaggedTarget message, state.botEmail, state.botName
+    if target
+      return { action: 'create', game: DUEL_GAME_ALIASES[m[1].toLowerCase()], target, wager: Number(m[2]) }
   if m = cleaned.match /\bduel\s+(\d+)\b/i
     target = extractTaggedTarget message, state.botEmail, state.botName
     return null unless target
-    return { action: 'create', target, wager: Number(m[1]) }
+    return { action: 'create', game: 'duel', target, wager: Number(m[1]) }
   null
 
 parseChatStockBetCommand = (message, state = {}) ->
@@ -999,7 +1102,7 @@ MINIGAME_RULES_TEXT = """🎰 *SOCIAL CREDIT MINIGAMES & RULES* (No wager limit 
 • `crash <1.5|2|3|5> <wager>`
 • `doubleup <wager>` (35% for +2x)
 
-⚔️ *1v1 Friend Duels:* `@Friend duel <wager>` → `accept duel` | `@Friend rps <wager>` → pick secret moves via link
+⚔️ *1v1 Against Friends (ALL 12 games!):* `@Friend <game> <wager>` (e.g. `@Friend roulette 50`, `@Friend slots 25`, `@Friend blackjack 40`, `@Friend duel 50`) → `accept duel` / `decline duel` | `@Friend rps <wager>` → private secret link
 📈 *Stock Polymarket:* `@Friend bet <TICKER> <up|down> <wager> [1m|5m|15m|1h]` → `accept bet` → `settle bet`"""
 
 getSocialCreditLeaderboard = (stateFile = DEFAULT_STATE_FILE, date = new Date()) ->

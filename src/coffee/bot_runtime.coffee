@@ -353,8 +353,9 @@ class BotRuntime
         userId = resolveSenderId(message.sender) ? "name:#{senderName.toLowerCase()}"
         try
           if action.action is 'create'
-            challenge = createFriendChallenge { challengerId: userId, opponentId: action.target.userId, wager: action.wager }
-            await @postReply "⚔️ <#{userId}> challenged <#{action.target.userId}> for #{challenge.wager} Social Credit! Say `accept duel` or `decline duel`.", message
+            challenge = createFriendChallenge { challengerId: userId, opponentId: action.target.userId, wager: action.wager, game: action.game ? 'duel' }
+            label = if challenge.game and challenge.game isnt 'duel' then challenge.game.replace('_', ' ').toUpperCase() else 'DUEL'
+            await @postReply "⚔️ <#{userId}> challenged <#{action.target.userId}> to **#{label}** for #{challenge.wager} Social Credit! Say `accept duel` or `decline duel`.", message
           else if action.action is 'create_rps'
             challenge = createRpsChallenge { challengerId: userId, opponentId: action.target.userId, wager: action.wager }
             baseUrl = process.env.PUBLIC_URL ? 'https://tarkin-gupta-summarybot.onrender.com'
@@ -364,7 +365,7 @@ class BotRuntime
             mine = challenges.find((c) -> c.type isnt 'rps' and c.opponentId is userId) ? challenges.find((c) -> c.type isnt 'rps')
             throw new Error 'No open duel to accept.' unless mine
             r = acceptFriendChallenge mine.id, @random
-            await @postReply "⚔️ #{r.winnerName} beat #{r.loserName} (#{r.challengerRoll} vs #{r.opponentRoll}) and won +#{r.wager} Social Credit! (Total: #{r.winnerScore})", message
+            await @postReply "⚔️ #{r.gameLabel}: #{r.challenge.challengerName} (#{r.challengerRoll}) vs #{r.challenge.opponentName} (#{r.opponentRoll})! #{r.winnerName} won +#{r.wager} Social Credit! (Total: #{r.winnerScore})", message
           else
             { challenges } = getSocialCreditLeaderboard()
             mine = challenges.find((c) -> c.opponentId is userId or c.challengerId is userId) ? challenges[0]

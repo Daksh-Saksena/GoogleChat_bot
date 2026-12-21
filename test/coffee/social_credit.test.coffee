@@ -246,17 +246,28 @@ test 'minigames support coinflip, dice, slots with no wager limit, cooldown, and
   strictEqual leaderboard.find((e) -> e.userId is userId).score, 0
   strictEqual history.length, 0
 
-test 'friend 1v1 duel transfers wager from loser to winner', ->
+test 'friend 1v1 duel supports all games including roulette and transfers wager', ->
   stateFile = makeTempStateFile()
   challengerId = 'users/108231325290639098422'
   opponentId = 'users/106475513799107614379'
 
-  challenge = createFriendChallenge { challengerId, opponentId, wager: 20 }, stateFile, 1000
-  strictEqual challenge.wager, 20
+  routed = routeMessage(
+    text: '@Eshant roulette 35'
+    sender: email: 'aarush@example.com'
+  , [], { botEmail: 'bot@example.com', sleeping: false })
+  strictEqual routed.type, 'duel'
+  strictEqual routed.action, 'create'
+  strictEqual routed.game, 'roulette'
+  strictEqual routed.wager, 35
 
-  # randomFn returns 0.9 for challenger (91) and 0.1 for opponent (11) -> challenger wins
+  challenge = createFriendChallenge { challengerId, opponentId, wager: 20, game: 'roulette' }, stateFile, 1000
+  strictEqual challenge.wager, 20
+  strictEqual challenge.game, 'roulette'
+
+  # randomFn returns 0.9 for challenger (34 BLACK) and 0.1 for opponent (4 BLACK) -> challenger wins
   rolls = [0.9, 0.1]
   result = acceptFriendChallenge challenge.id, (-> rolls.shift()), stateFile, 2000
+  strictEqual result.game, 'roulette'
   strictEqual result.winnerId, challengerId
   strictEqual result.loserId, opponentId
   strictEqual result.winnerScore, 20
