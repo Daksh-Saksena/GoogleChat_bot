@@ -7,6 +7,7 @@ path = require 'node:path'
 {
   parseVersusCommand
   createVersusMatch
+  markVersusDmStatus
   getVersusMatchView
   submitVersusAction
 } = require '../../src/coffee/versus_games'
@@ -203,3 +204,27 @@ test 'getting caught stealing 3 times in a row sends user to jail for 5 minutes 
 
   # Free after 5 minutes
   assert.equal getJailRemainingMs('users/thief', stateFile, t0 + 2000 + JAIL_DURATION_MS), 0
+
+test 'DM-locked 1v1 matches enforce private tokens and keep group link spectate-only', ->
+  { versusFile, stateFile } = makeTempFiles()
+  match = createVersusMatch {
+    challengerId: 'users/p1', challengerName: 'Daksh'
+    opponentId: 'users/p2', opponentName: 'Arpith'
+    game: 'poker', wager: 100
+  }, versusFile
+  markVersusDmStatus match.id, { p1: true, p2: true }, versusFile
+
+  # Spectator trying to pass role='p1' without token gets forced to spectator and sees hidden cards
+  specView = getVersusMatchView match.id, 'p1', versusFile, stateFile, Date.now(), null
+  assert.equal specView.viewerRole, 'spectator'
+  assert.equal specView.state.p1.hand[0].hidden, true
+  assert.equal specView.state.p2.hand[0].hidden, true
+  assert.throws (-> submitVersusAction match.id, 'p1', { action: 'draw', holdIndices: [] }, versusFile, stateFile), /Spectators cannot make moves/
+
+  # Valid p1Token sees own cards and can act
+  p1View = getVersusMatchView match.id, 'spectator', versusFile, stateFile, Date.now(), match.p1Token
+  assert.equal p1View.viewerRole, 'p1'
+  assert.equal p1View.state.p1.hand[0].hidden, undefined
+  assert.equal p1View.state.p2.hand[0].hidden, true
+  r1 = submitVersusAction match.id, 'spectator', { action: 'draw', holdIndices: [0, 1, 2, 3, 4], token: match.p1Token }, versusFile, stateFile
+  assert.equal r1.view.viewerRole, 'p1'

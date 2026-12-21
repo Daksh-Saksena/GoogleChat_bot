@@ -333,6 +333,8 @@ createVersusMatch = ({ challengerId, challengerName, opponentId, opponentName, g
 
   matches = loadVersusMatches file
   id = "vs-#{game}-#{nowMs}-#{Math.random().toString(36).slice(2, 6)}"
+  p1Token = "#{Math.random().toString(36).slice(2)}#{Math.random().toString(36).slice(2)}".slice(0, 14)
+  p2Token = "#{Math.random().toString(36).slice(2)}#{Math.random().toString(36).slice(2)}".slice(0, 14)
   match =
     id: id
     game: game
@@ -344,12 +346,34 @@ createVersusMatch = ({ challengerId, challengerName, opponentId, opponentName, g
     updatedAt: nowMs
     p1: { userId: challengerId, displayName: challengerName or 'Player 1' }
     p2: { userId: opponentId, displayName: opponentName or 'Player 2' }
+    p1Token: p1Token
+    p2Token: p2Token
+    dmSent: { p1: false, p2: false }
     state: buildInitialState(game, random)
     result: null
 
   matches[id] = match
   saveVersusMatches matches, file
   match
+
+markVersusDmStatus = (matchId, dmSent = {}, file = DEFAULT_VERSUS_FILE) ->
+  matches = loadVersusMatches file
+  match = matches[matchId]
+  return null unless match
+  match.dmSent =
+    p1: Boolean(dmSent.p1)
+    p2: Boolean(dmSent.p2)
+  matches[matchId] = match
+  saveVersusMatches matches, file
+  match
+
+resolveRoleFromToken = (match, token = null, fallbackRole = 'spectator') ->
+  tok = String(token ? '').trim()
+  return 'p1' if tok and match.p1Token and tok is match.p1Token
+  return 'p2' if tok and match.p2Token and tok is match.p2Token
+  return 'p1' if fallbackRole is 'p1' and not match.dmSent?.p1
+  return 'p2' if fallbackRole is 'p2' and not match.dmSent?.p2
+  'spectator'
 
 settleVersusMatch = (match, winnerRole, summary, stateFile = undefined, nowMs = Date.now()) ->
   return match.result if match.status is 'done'
@@ -460,10 +484,13 @@ checkTimeoutsAndAutoSettle = (match, stateFile = undefined, nowMs = Date.now()) 
 
   changed
 
-getVersusMatchView = (matchId, viewerRole = 'spectator', file = DEFAULT_VERSUS_FILE, stateFile = undefined, nowMs = Date.now()) ->
+getVersusMatchView = (matchId, viewerRole = 'spectator', file = DEFAULT_VERSUS_FILE, stateFile = undefined, nowMs = Date.now(), token = null) ->
   matches = loadVersusMatches file
   match = matches[matchId]
   return null unless match
+
+  effectiveRole = resolveRoleFromToken match, token, viewerRole
+  viewerRole = effectiveRole
 
   if checkTimeoutsAndAutoSettle(match, stateFile, nowMs)
     matches[matchId] = match
@@ -528,6 +555,10 @@ getVersusMatchView = (matchId, viewerRole = 'spectator', file = DEFAULT_VERSUS_F
     wager: match.wager
     status: match.status
     serverNow: nowMs
+    viewerRole: viewerRole
+    canClaim:
+      p1: not Boolean(match.dmSent?.p1)
+      p2: not Boolean(match.dmSent?.p2)
     p1: match.p1
     p2: match.p2
     state: viewState
@@ -535,10 +566,14 @@ getVersusMatchView = (matchId, viewerRole = 'spectator', file = DEFAULT_VERSUS_F
   }
 
 submitVersusAction = (matchId, role, payload = {}, file = DEFAULT_VERSUS_FILE, stateFile = undefined, random = Math.random, nowMs = Date.now()) ->
-  throw new Error 'Select Player 1 or Player 2 first.' unless role in ['p1', 'p2']
   matches = loadVersusMatches file
   match = matches[matchId]
   throw new Error 'Match not found.' unless match
+
+  effectiveRole = resolveRoleFromToken match, payload?.token, role
+  unless effectiveRole in ['p1', 'p2']
+    throw new Error 'Spectators cannot make moves! Open your private DM link from Tarkin Gupta.'
+  role = effectiveRole
 
   wasDone = match.status is 'done'
   checkTimeoutsAndAutoSettle match, stateFile, nowMs
@@ -838,13 +873,15 @@ submitVersusAction = (matchId, role, payload = {}, file = DEFAULT_VERSUS_FILE, s
   {
     settledNow
     match
-    view: getVersusMatchView(matchId, role, file, stateFile, nowMs)
+    view: getVersusMatchView(matchId, role, file, stateFile, nowMs, payload?.token)
   }
 
 module.exports = {
   PLINKO_BUCKETS
   parseVersusCommand
   createVersusMatch
+  markVersusDmStatus
+  resolveRoleFromToken
   getVersusMatchView
   submitVersusAction
   evalPokerHand

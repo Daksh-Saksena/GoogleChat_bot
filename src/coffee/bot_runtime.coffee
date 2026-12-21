@@ -36,7 +36,7 @@ path = require 'node:path'
   settleStockBet
 } = require './social_credit'
 { ARCADE_LIST_TEXT, createArcadeSession } = require './arcade_games'
-{ createVersusMatch } = require './versus_games'
+{ createVersusMatch, markVersusDmStatus } = require './versus_games'
 { firstReplyMessage } = require './reply_formatting'
 { routeMessage } = require './message_router'
 
@@ -365,9 +365,36 @@ class BotRuntime
             game: action.game
             wager: action.wager
           baseUrl = process.env.PUBLIC_URL ? 'https://tarkin-gupta-summarybot.onrender.com'
+          p1Link = "#{baseUrl}/versus/#{match.id}?token=#{match.p1Token}"
+          p2Link = "#{baseUrl}/versus/#{match.id}?token=#{match.p2Token}"
+          spectateLink = "#{baseUrl}/versus/#{match.id}"
+
+          tryDm = (targetUserId, opponentName, link) =>
+            return false unless String(targetUserId ? '').startsWith('users/')
+            try
+              await @api.request 'send_direct_message',
+                user_id: targetUserId
+                body:
+                  text: "#{match.emoji} ⚔️ Your private 1v1 **#{match.gameName}** link vs #{opponentName} (Wager: #{match.wager} Social Credit):\n#{link}\n(Don't share this link — it's locked to your seat!)"
+              true
+            catch error
+              false
+
+          p1DmOk = await tryDm userId, match.p2.displayName, p1Link
+          p2DmOk = await tryDm action.target.userId, match.p1.displayName, p2Link
+          markVersusDmStatus match.id, { p1: p1DmOk, p2: p2DmOk }
+
           cMention = if userId.startsWith('users/') then "<#{userId}>" else senderName
           oMention = if action.target.userId.startsWith('users/') then "<#{action.target.userId}>" else action.target.displayName
-          await @postReply "#{match.emoji} ⚔️ #{cMention} challenged #{oMention} to 1v1 **#{match.gameName}** for #{match.wager} Social Credit! Both join the live arena here: #{baseUrl}/versus/#{match.id}", message
+          dmNotes = []
+          dmNotes.push "#{cMention}" unless p1DmOk
+          dmNotes.push "#{oMention}" unless p2DmOk
+          dmSuffix =
+            if dmNotes.length is 0
+              "📩 Private player links were DM'd to both players!"
+            else
+              "📩 DM sent! (#{dmNotes.join(' & ')}: open a DM with Tarkin Gupta once to get private links — for now you can claim your seat on the arena link.)"
+          await @postReply "#{match.emoji} ⚔️ #{cMention} challenged #{oMention} to 1v1 **#{match.gameName}** for #{match.wager} Social Credit!\n👀 Watch live (Spectate): #{spectateLink}\n#{dmSuffix}", message
         catch error
           await @postReply error.message, message
       when 'play_arcade'

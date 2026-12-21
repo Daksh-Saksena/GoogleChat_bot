@@ -171,7 +171,8 @@
 
 <script>
 const matchId = decodeURIComponent(location.pathname.split('/').pop());
-let role = sessionStorage.getItem('vs_role_' + matchId) || 'spectator';
+const urlToken = new URLSearchParams(location.search).get('token') || '';
+let role = urlToken ? 'auto' : (sessionStorage.getItem('vs_role_' + matchId) || 'spectator');
 let match = null;
 let serverOffset = 0; // serverNow - Date.now()
 let pollTimer = null;
@@ -204,13 +205,16 @@ document.getElementById('btnSpec').onclick = () => setRole('spectator');
 
 async function fetchState() {
   try {
-    const res = await fetch(`/api/versus/${encodeURIComponent(matchId)}?role=${encodeURIComponent(role)}`);
+    const qs = new URLSearchParams({ role: role === 'auto' ? 'spectator' : role });
+    if (urlToken) qs.set('token', urlToken);
+    const res = await fetch(`/api/versus/${encodeURIComponent(matchId)}?${qs.toString()}`);
     const data = await res.json();
     if (!res.ok) {
       document.getElementById('arena').innerHTML = `<div style="text-align:center;color:#f87171">${data.error || 'Match not found'}</div>`;
       return;
     }
     if (data.serverNow) serverOffset = data.serverNow - Date.now();
+    if (data.viewerRole) role = data.viewerRole;
     match = data;
     renderHeader();
     renderGame();
@@ -221,14 +225,14 @@ async function fetchState() {
 
 async function sendAction(payload) {
   if (role !== 'p1' && role !== 'p2') {
-    alert('Pick your player name at the top first!');
+    alert('You are spectating! Open your private DM link from Tarkin Gupta to play.');
     return;
   }
   try {
     const res = await fetch(`/api/versus/${encodeURIComponent(matchId)}/action`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(Object.assign({ role }, payload))
+      body: JSON.stringify(Object.assign({ role, token: urlToken || undefined }, payload))
     });
     const data = await res.json();
     if (!res.ok) {
@@ -252,6 +256,20 @@ function renderHeader() {
   document.getElementById('wagerPill').textContent = `Wager: ${match.wager} Social Credit`;
   document.getElementById('btnP1').textContent = `I am ${match.p1.displayName}`;
   document.getElementById('btnP2').textContent = `I am ${match.p2.displayName}`;
+  const canClaim = match.canClaim || { p1: true, p2: true };
+  if (urlToken && (role === 'p1' || role === 'p2')) {
+    document.getElementById('seatPrompt').textContent = `🔒 Private Link — Playing as ${match[role].displayName}`;
+    document.getElementById('btnP1').style.display = 'none';
+    document.getElementById('btnP2').style.display = 'none';
+    document.getElementById('btnSpec').style.display = 'none';
+  } else {
+    document.getElementById('btnP1').style.display = canClaim.p1 ? 'inline-block' : 'none';
+    document.getElementById('btnP2').style.display = canClaim.p2 ? 'inline-block' : 'none';
+    document.getElementById('btnSpec').style.display = 'inline-block';
+    document.getElementById('seatPrompt').textContent = (!canClaim.p1 && !canClaim.p2)
+      ? '👀 Live Spectate Mode (Players joined via private DM links)'
+      : '👀 Spectate or claim your seat (DM Tarkin Gupta once for private links):';
+  }
   updateSeatButtons();
 
   const banner = document.getElementById('resultBanner');

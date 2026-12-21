@@ -67,7 +67,8 @@ handleSocialCreditRequest = (request, response, stateFile, api = null) ->
 
   if request.method is 'GET' and m = pathname.match /^\/api\/versus\/([^/]+)$/
     role = url.searchParams.get('role') ? 'spectator'
-    view = getVersusMatchView decodeURIComponent(m[1]), role, undefined, stateFile
+    token = url.searchParams.get('token') ? null
+    view = getVersusMatchView decodeURIComponent(m[1]), role, undefined, stateFile, Date.now(), token
     unless view
       sendJson response, 404, { error: '1v1 match not found or expired.' }
       return true

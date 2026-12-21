@@ -146,6 +146,16 @@ class GoogleChatAdapter
         messageParams.requestBody = body
         response = await @botChat.spaces.messages.create messageParams
         response.data
+      when 'send_direct_message'
+        params = allowedParams request, ['user_id', 'body']
+        requireParams params, 'user_id', 'body'
+        dmSpace = await @botChat.spaces.findDirectMessage { name: params.user_id }
+        spaceName = dmSpace?.data?.name
+        throw new Error "No direct message space found for #{params.user_id}." unless spaceName
+        response = await @botChat.spaces.messages.create
+          parent: spaceName
+          requestBody: params.body
+        { ok: true, space: spaceName, message: response.data }
       when 'upload_media'
         params = allowedParams request, ['parent', 'file_path', 'filename', 'content_type']
         requireParams params, 'parent', 'file_path', 'filename'
