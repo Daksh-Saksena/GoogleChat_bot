@@ -84,6 +84,38 @@ test 'applySocialCreditChange updates score by random 0 to 100 and formats reply
   strictEqual eshant.score, 50
   strictEqual history.length, 2
 
+test 'really bad boy deducts 1000, sends to gulag, and blocks good/bad boy with nuh uh', ->
+  stateFile = makeTempStateFile()
+  target = { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
+  other = { userId: 'users/108674968642475738151', displayName: 'Daksh Saksena' }
+
+  cmd = parseSocialCreditCommand text: '@Eshant is a really bad boy'
+  strictEqual cmd.kind, 'really_bad'
+
+  gulagEvent = applySocialCreditChange target, 'really_bad', 'Daksh', (-> 0.5), stateFile
+  strictEqual gulagEvent.delta, -1000
+  strictEqual gulagEvent.newScore, -1000
+  strictEqual gulagEvent.inGulag, true
+  ok formatSocialCreditReply(gulagEvent).includes('-1000 Social Credit!')
+  ok formatSocialCreditReply(gulagEvent).includes('GULAG')
+
+  # When someone tries to give the gulag victim good boy or bad boy
+  blockedTarget = applySocialCreditChange target, 'good', 'Daksh', (-> 0.5), stateFile
+  strictEqual blockedTarget.blocked, true
+  ok formatSocialCreditReply(blockedTarget).includes('nuh uh')
+  ok formatSocialCreditReply(blockedTarget).includes('GULAG')
+
+  # When the gulag victim tries to run good boy or bad boy on someone else
+  blockedActor = applySocialCreditChange other, 'good', 'Eshant', (-> 0.5), stateFile, target.userId
+  strictEqual blockedActor.blocked, true
+  ok formatSocialCreditReply(blockedActor).includes('nuh uh')
+  ok formatSocialCreditReply(blockedActor).includes('GULAG')
+
+  # Scores remain unchanged after blocked attempts
+  { leaderboard } = getSocialCreditLeaderboard stateFile
+  strictEqual leaderboard.find((e) -> e.userId is target.userId).score, -1000
+  strictEqual leaderboard.find((e) -> e.userId is other.userId).score, 0
+
 test 'routeMessage routes @Name IS A BAD BOY without mentioning Sonny', ->
   action = routeMessage(
     text: '@Eshant IS A BAD BOY'

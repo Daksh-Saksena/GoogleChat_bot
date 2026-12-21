@@ -14,7 +14,7 @@ path = require 'node:path'
   run_useful_assistant
 } = require './useful_mode'
 { generateBoomerSlopPost } = require './boomer_slop'
-{ applySocialCreditChange, formatSocialCreditReply } = require './social_credit'
+{ applySocialCreditChange, formatSocialCreditReply, resolveSenderId } = require './social_credit'
 { firstReplyMessage } = require './reply_formatting'
 { routeMessage } = require './message_router'
 
@@ -314,7 +314,8 @@ class BotRuntime
         await @postReply text, message
       when 'social_credit'
         actorName = message.sender?.displayName ? 'Someone'
-        event = applySocialCreditChange action.target, action.kind, actorName, @random
+        actorUserId = resolveSenderId message.sender
+        event = applySocialCreditChange action.target, action.kind, actorName, @random, undefined, actorUserId
         await @postReply formatSocialCreditReply(event), message
       when 'semi_useful'
         [context, sender] = @getContext message, messages
