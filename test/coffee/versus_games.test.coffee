@@ -250,3 +250,23 @@ test 'play random random picks a random game and wager between 1 and 1 billion, 
   assert.equal fin.settledNow, true
   assert.equal fin.match.result.winnerRole, 'p1'
   assert.equal fin.match.result.wager, 300
+
+  # Tie (e.g. 0 vs 0 crossings in Frogger) triggers Sudden Death Redo instead of draw
+  mFrog = createVersusMatch {
+    challengerId: 'users/p1', challengerName: 'Daksh'
+    opponentId: 'users/p2', opponentName: 'Arpith'
+    game: 'frogger', wager: 250
+  }, versusFile, Math.random, Date.now(), stateFile
+  submitVersusAction mFrog.id, 'p1', { action: 'score_update', round: 1, score: 0, label: '0 crossings', done: true }, versusFile, stateFile
+  tieRes = submitVersusAction mFrog.id, 'p2', { action: 'score_update', round: 1, score: 0, label: '0 crossings', done: true }, versusFile, stateFile
+  assert.equal tieRes.settledNow, false
+  assert.equal tieRes.match.status, 'playing'
+  assert.equal tieRes.view.state.round, 2
+  assert.equal tieRes.view.state.p1.done, false
+  assert.equal tieRes.view.state.p2.done, false
+
+  # Round 2 resolves winner
+  submitVersusAction mFrog.id, 'p1', { action: 'score_update', round: 2, score: 2, label: '2 crossings', done: true }, versusFile, stateFile
+  win2 = submitVersusAction mFrog.id, 'p2', { action: 'score_update', round: 2, score: 1, label: '1 crossings', done: true }, versusFile, stateFile
+  assert.equal win2.settledNow, true
+  assert.equal win2.match.result.winnerRole, 'p1'

@@ -182,7 +182,7 @@ let plinkoAnim = { p1: null, p2: null };
 let rouletteAnim = { lastRound: 0, angle: 0 };
 let rafId = null;
 let lastRenderedKey = '';
-let active2dMounted = false;
+let active2dRound = 0;
 
 const PLINKO_BUCKETS = [5, 2, 1.5, 1, 0.5, 1, 1.5, 2, 5];
 const RED_NUMS = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
@@ -319,9 +319,10 @@ function renderGame(force = false) {
   else if (window.ARCADE_2D && window.ARCADE_2D[g]) renderSkill2D(arena);
 }
 
-/* 13-22. 10 NEW 2D CANVAS SKILL GAMES (1v1 Live Scoreboard + Seeded Canvas) */
+/* 13-22. 10 NEW 2D CANVAS SKILL GAMES (1v1 Live Scoreboard + Seeded Canvas + Sudden Death Redo) */
 function renderSkill2D(arena) {
   const s = match.state;
+  const roundNum = s.round || 1;
   const pBadge = (r) => {
     const p = s[r];
     if (p.done) return `<span class="badge ok">Final: ${p.label}</span>`;
@@ -329,11 +330,17 @@ function renderSkill2D(arena) {
   };
   if (!document.getElementById('skill2dBoard')) {
     arena.innerHTML = `
+      <div id="s2d_redoBanner" style="display:none;text-align:center;margin-bottom:10px;padding:10px;border-radius:10px;background:rgba(245,158,11,0.18);border:1px solid #f59e0b;color:#fde68a;font-weight:800"></div>
       <div class="side-by-side" style="margin-bottom:14px">
         <div class="panel ${role === 'p1' ? 'me' : ''}" id="s2d_p1"><div class="panel-head"><span>${match.p1.displayName}</span><span id="s2d_b_p1"></span></div></div>
         <div class="panel ${role === 'p2' ? 'me' : ''}" id="s2d_p2"><div class="panel-head"><span>${match.p2.displayName}</span><span id="s2d_b_p2"></span></div></div>
       </div>
       <div id="skill2dBoard" style="text-align:center"></div>`;
+  }
+  const redoBanner = document.getElementById('s2d_redoBanner');
+  if (s.lastTieMessage) {
+    redoBanner.style.display = 'block';
+    redoBanner.textContent = `🔁 ${s.lastTieMessage}`;
   }
   document.getElementById('s2d_p1').classList.toggle('me', role === 'p1');
   document.getElementById('s2d_p2').classList.toggle('me', role === 'p2');
@@ -343,27 +350,28 @@ function renderSkill2D(arena) {
   const board = document.getElementById('skill2dBoard');
   const isPlayer = (role === 'p1' || role === 'p2');
   if (!isPlayer) {
-    board.innerHTML = `<div class="muted" style="padding:24px">👀 Live Spectating 1v1 ${match.gameName} — scores update in real time above!</div>`;
+    board.innerHTML = `<div class="muted" style="padding:24px">👀 Live Spectating 1v1 ${match.gameName} (Round ${roundNum}) — scores update in real time above!</div>`;
     return;
   }
   if (s[role].done || match.status === 'done') {
-    if (!active2dMounted) {
+    if (active2dRound !== roundNum) {
       board.innerHTML = `<div class="muted" style="padding:20px">Your final score: <strong>${s[role].label}</strong>. ${match.status === 'done' ? 'Match complete!' : 'Waiting for opponent to finish...'}</div>`;
     }
     return;
   }
-  if (!active2dMounted) {
-    active2dMounted = true;
+  if (active2dRound !== roundNum) {
+    active2dRound = roundNum;
     board.innerHTML = '';
     const canvasHost = document.createElement('div');
     board.appendChild(canvasHost);
+    const myRound = roundNum;
     window.ARCADE_2D[match.game](canvasHost, {
       mode: 'versus',
       seed: s.seed || 12345,
-      onProgress: (score, label) => sendAction({ action: 'score_update', score, label, done: false }),
+      onProgress: (score, label) => sendAction({ action: 'score_update', round: myRound, score, label, done: false }),
       onFinish: (r) => {
-        sendAction({ action: 'score_update', score: r.score, label: r.label, done: true });
-        board.innerHTML = `<div class="muted" style="padding:20px">Finished! Final score: <strong>${r.label}</strong>. Waiting for opponent...</div>`;
+        sendAction({ action: 'score_update', round: myRound, score: r.score, label: r.label, done: true });
+        board.innerHTML = `<div class="muted" style="padding:20px">Finished Round ${myRound}! Final score: <strong>${r.label}</strong>. Waiting for opponent...</div>`;
       }
     });
   }

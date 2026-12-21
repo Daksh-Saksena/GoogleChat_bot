@@ -295,6 +295,8 @@ buildInitialState = (game, random = Math.random) ->
       if game in SKILL_2D_GAMES
         {
           is2d: true
+          round: 1
+          lastTieMessage: null
           seed: Math.floor(random() * 1_000_000)
           p1: { score: 0, label: '0', done: false }
           p2: { score: 0, label: '0', done: false }
@@ -883,13 +885,25 @@ submitVersusAction = (matchId, role, payload = {}, file = DEFAULT_VERSUS_FILE, s
 
     else
       if match.game in SKILL_2D_GAMES and action is 'score_update' and not me.done
+        # Ignore stale updates from a previous round after a Sudden Death Redo
+        if payload.round and Number(payload.round) isnt (s.round ? 1)
+          return { settledNow: false, match, view: getVersusMatchView(matchId, role, file, stateFile, nowMs, payload?.token) }
         sc = Number(payload.score)
         me.score = if Number.isFinite(sc) then Math.max(0, Math.min(100000, sc)) else me.score
         me.label = String(payload.label ? me.score).slice(0, 40)
         me.done = true if Boolean(payload.done)
         if s.p1.done and s.p2.done
-          winner = if s.p1.score > s.p2.score then 'p1' else if s.p2.score > s.p1.score then 'p2' else 'tie'
-          settleVersusMatch match, winner, "#{match.gameName}: #{match.p1.displayName} (#{s.p1.label}) vs #{match.p2.displayName} (#{s.p2.label})", stateFile, nowMs
+          if s.p1.score is s.p2.score
+            # Sudden Death Redo instead of a tie!
+            s.lastTieMessage = "Round #{s.round ? 1} tied (#{s.p1.label} vs #{s.p2.label}) — Sudden Death REDO!"
+            s.round = (s.round ? 1) + 1
+            s.seed = Math.floor(random() * 1_000_000)
+            s.p1 = { score: 0, label: '0', done: false }
+            s.p2 = { score: 0, label: '0', done: false }
+          else
+            winner = if s.p1.score > s.p2.score then 'p1' else 'p2'
+            rdNote = if (s.round ? 1) > 1 then " (Sudden Death Rd #{s.round})" else ''
+            settleVersusMatch match, winner, "#{match.gameName}#{rdNote}: #{match.p1.displayName} (#{s.p1.label}) vs #{match.p2.displayName} (#{s.p2.label})", stateFile, nowMs
 
   match.updatedAt = nowMs
   matches[matchId] = match
