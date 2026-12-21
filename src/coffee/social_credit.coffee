@@ -1055,18 +1055,24 @@ cancelStockBet = (betId, stateFile = DEFAULT_STATE_FILE) ->
   state.stockBets.length isnt before
 
 parseWagerToken = (raw) ->
-  if /^(?:all|all-?in)$/i.test String(raw ? '').trim()
+  val = String(raw ? '').trim()
+  if /^(?:all|all-?in)$/i.test val
     'all'
+  else if /^(?:random|rand|rng)$/i.test val
+    'random'
   else
-    Number(raw)
+    Number(val)
 
-resolveWagerAmount = (wager, userId, stateFile = DEFAULT_STATE_FILE) ->
-  if /^(?:all|all-?in)$/i.test String(wager ? '').trim()
+resolveWagerAmount = (wager, userId, stateFile = DEFAULT_STATE_FILE, randomFn = Math.random) ->
+  val = String(wager ? '').trim()
+  if /^(?:all|all-?in)$/i.test val
     state = loadSocialCreditState stateFile
     bal = Number(state.scores[userId]?.score) or 0
     if bal <= 0
       throw new Error "You need positive Social Credit to go all-in! (Current balance: #{bal})"
     return bal
+  if /^(?:random|rand|rng)$/i.test val
+    return Math.floor(randomFn() * 1_000_000_000) + 1
   bet = Number.parseInt wager, 10
   if not Number.isFinite(bet) or bet < 1
     throw new Error 'Wager must be at least 1 social credit.'

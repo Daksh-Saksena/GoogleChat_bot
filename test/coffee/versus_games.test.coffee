@@ -228,3 +228,25 @@ test 'DM-locked 1v1 matches enforce private tokens and keep group link spectate-
   assert.equal p1View.state.p2.hand[0].hidden, true
   r1 = submitVersusAction match.id, 'spectator', { action: 'draw', holdIndices: [0, 1, 2, 3, 4], token: match.p1Token }, versusFile, stateFile
   assert.equal r1.view.viewerRole, 'p1'
+
+test 'play random random picks a random game and wager between 1 and 1 billion, and 1v1 2D skill games settle by live score', ->
+  { versusFile, stateFile } = makeTempFiles()
+  mRand = createVersusMatch {
+    challengerId: 'users/p1', challengerName: 'Daksh'
+    opponentId: 'users/p2', opponentName: 'Arpith'
+    game: 'random', wager: 'random'
+  }, versusFile, (-> 0.5), Date.now(), stateFile
+  assert.ok mRand.game isnt 'random'
+  assert.ok mRand.wager >= 1 and mRand.wager <= 1_000_000_000
+
+  mDash = createVersusMatch {
+    challengerId: 'users/p1', challengerName: 'Daksh'
+    opponentId: 'users/p2', opponentName: 'Arpith'
+    game: 'dash', wager: 300
+  }, versusFile, Math.random, Date.now(), stateFile
+  assert.equal mDash.state.is2d, true
+  submitVersusAction mDash.id, 'p1', { action: 'score_update', score: 650, label: '650m', done: true }, versusFile, stateFile
+  fin = submitVersusAction mDash.id, 'p2', { action: 'score_update', score: 420, label: '420m', done: true }, versusFile, stateFile
+  assert.equal fin.settledNow, true
+  assert.equal fin.match.result.winnerRole, 'p1'
+  assert.equal fin.match.result.wager, 300

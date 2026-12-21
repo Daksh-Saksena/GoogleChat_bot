@@ -25,6 +25,18 @@ ARCADE_GAMES =
   memory: { name: 'Memory Flash', emoji: '🧠', maxMult: 5, desc: '30% Easy (5 tiles) / 30% Medium (7 tiles) / 40% REALLY HARD (10 tiles on 5x5!)' }
   wordscramble: { name: 'Word Scramble', emoji: '🔤', maxMult: 1.5, desc: 'Unscramble the word in 12s (<5s = +1.5x)' }
   mathblitz: { name: 'Mental Math Blitz', emoji: '🧮', maxMult: 1.5, desc: 'Solve 3 quick math problems in 15s (+1.5x)' }
+  dash: { name: 'Neon Platformer Dash', emoji: '🏃', maxMult: 4, is2d: true, desc: '2D side-scrolling platformer: jump & double-jump over spikes and gaps!' }
+  flappy: { name: 'Cyber Flappy', emoji: '🐦', maxMult: 5, is2d: true, desc: '2D physics skill game: flap through neon laser pipes!' }
+  snake: { name: 'Turbo Neon Snake', emoji: '🐍', maxMult: 5, is2d: true, desc: '2D classic arcade: eat glowing apples & golden combos without crashing!' }
+  breakout: { name: 'Laser Breakout', emoji: '🧱', maxMult: 4, is2d: true, desc: '2D paddle & ball physics: smash all 4 rows of neon bricks!' }
+  invaders: { name: 'Space Invaders', emoji: '👾', maxMult: 4, is2d: true, desc: '2D arcade shooter: blast descending alien waves & dodge lasers!' }
+  stacker: { name: 'Precision Tower Stacker', emoji: '🏗️', maxMult: 5, is2d: true, desc: '2D timing skill: drop sliding blocks with pixel precision!' }
+  aim: { name: 'Flick Aim Trainer', emoji: '🎯', maxMult: 4, is2d: true, desc: '2D FPS reflex trainer: click shrinking targets & chain streaks in 20s!' }
+  pong: { name: 'Hyper Rally Pong', emoji: '🏓', maxMult: 3, is2d: true, desc: '2D neon Pong: beat the accelerating bot first to 5!' }
+  asteroids: { name: 'Gravity Dodge', emoji: '☄️', maxMult: 5, is2d: true, desc: '2D bullet-hell survival: weave past homing meteors & laser waves!' }
+  frogger: { name: 'Neon Crossy Dash', emoji: '🐸', maxMult: 5, is2d: true, desc: '2D lane-crossing platformer: dodge cyber-traffic & reach the goal!' }
+
+SKILL_2D_GAMES = ['dash', 'flappy', 'snake', 'breakout', 'invaders', 'stacker', 'aim', 'pong', 'asteroids', 'frogger']
 
 GAME_ALIASES =
   blackjack: 'blackjack'
@@ -47,6 +59,30 @@ GAME_ALIASES =
   scramble: 'wordscramble'
   mathblitz: 'mathblitz'
   math: 'mathblitz'
+  dash: 'dash'
+  platformer: 'dash'
+  gd: 'dash'
+  flappy: 'flappy'
+  flappybird: 'flappy'
+  snake: 'snake'
+  breakout: 'breakout'
+  bricks: 'breakout'
+  invaders: 'invaders'
+  space: 'invaders'
+  shooter: 'invaders'
+  stacker: 'stacker'
+  stack: 'stacker'
+  tower: 'stacker'
+  aim: 'aim'
+  aimtrainer: 'aim'
+  pong: 'pong'
+  asteroids: 'asteroids'
+  dodge: 'asteroids'
+  frogger: 'frogger'
+  crossy: 'frogger'
+  random: 'random'
+  rand: 'random'
+  rng: 'random'
 
 loadSessions = (sessionsFile = DEFAULT_SESSIONS_FILE) ->
   try
@@ -70,7 +106,7 @@ saveSessions = (sessions, sessionsFile = DEFAULT_SESSIONS_FILE) ->
 parsePlayCommand = (message) ->
   text = String(message?.text ? '').trim()
   cleaned = text.replace(/^\s*(?:@?sonny|@?sunny|@?tarkin)\b[\s,:-]*/i, '').trim()
-  match = cleaned.match /^play\s+([a-z0-9_]+)\s+(\d+|all(?:-?in)?)$/i
+  match = cleaned.match /^play\s+([a-z0-9_]+)\s+(\d+|all(?:-?in)?|random|rand|rng)$/i
   return null unless match
   game = GAME_ALIASES[match[1].toLowerCase()]
   return null unless game
@@ -79,23 +115,29 @@ parsePlayCommand = (message) ->
     wager: parseWagerToken(match[2])
   }
 
-createArcadeSession = ({ userId, displayName, game, wager }, sessionsFile = DEFAULT_SESSIONS_FILE, nowMs = Date.now(), stateFile = undefined) ->
-  meta = ARCADE_GAMES[game]
+pickRandomGameKey = (randomFn = Math.random) ->
+  keys = Object.keys(ARCADE_GAMES)
+  keys[Math.floor(randomFn() * keys.length)]
+
+createArcadeSession = ({ userId, displayName, game, wager }, sessionsFile = DEFAULT_SESSIONS_FILE, nowMs = Date.now(), stateFile = undefined, randomFn = Math.random) ->
+  resolvedGame = if game is 'random' then pickRandomGameKey(randomFn) else game
+  meta = ARCADE_GAMES[resolvedGame]
   throw new Error 'Unknown arcade game.' unless meta
   assertNotJailed userId, stateFile, nowMs
-  bet = resolveWagerAmount wager, userId, stateFile
+  bet = resolveWagerAmount wager, userId, stateFile, randomFn
 
   sessions = loadSessions sessionsFile
-  id = "#{game}-#{nowMs}-#{Math.random().toString(36).slice(2, 7)}"
+  id = "#{resolvedGame}-#{nowMs}-#{Math.random().toString(36).slice(2, 7)}"
   session =
     id: id
     userId: userId
     displayName: displayName or 'Player'
-    game: game
+    game: resolvedGame
     gameName: meta.name
     emoji: meta.emoji
     wager: bet
     maxMult: meta.maxMult
+    seed: Math.floor(randomFn() * 1_000_000)
     status: 'open'
     createdAt: new Date(nowMs).toISOString()
     result: null
@@ -186,6 +228,8 @@ module.exports = {
   ARCADE_GAMES
   ARCADE_LIST_TEXT
   GAME_ALIASES
+  SKILL_2D_GAMES
+  pickRandomGameKey
   createArcadeSession
   finishArcadeSession
   getArcadeSession

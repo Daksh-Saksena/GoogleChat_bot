@@ -20,11 +20,12 @@ makeTempFiles = ->
     stateFile: path.join dir, 'social_credit.json'
   }
 
-test 'has 12 interactive playable arcade games and parses play commands', ->
-  strictEqual Object.keys(ARCADE_GAMES).length, 12
+test 'has 22 interactive playable arcade games and parses play commands including random random', ->
+  strictEqual Object.keys(ARCADE_GAMES).length, 22
   deepStrictEqual parsePlayCommand(text: 'play blackjack 50'), { game: 'blackjack', wager: 50 }
   deepStrictEqual parsePlayCommand(text: 'Sonny play roulette 100'), { game: 'roulette', wager: 100 }
-  deepStrictEqual parsePlayCommand(text: 'play poker 25'), { game: 'poker', wager: 25 }
+  deepStrictEqual parsePlayCommand(text: 'play dash 25'), { game: 'dash', wager: 25 }
+  deepStrictEqual parsePlayCommand(text: 'play random random'), { game: 'random', wager: 'random' }
   strictEqual parsePlayCommand(text: 'play unknown 50'), null
 
 test 'routeMessage routes play commands to play_arcade', ->

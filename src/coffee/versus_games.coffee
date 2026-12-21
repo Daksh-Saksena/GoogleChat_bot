@@ -8,7 +8,7 @@ path = require 'node:path'
   parseWagerToken
   resolveWagerAmount
 } = require './social_credit'
-{ ARCADE_GAMES, GAME_ALIASES } = require './arcade_games'
+{ ARCADE_GAMES, GAME_ALIASES, SKILL_2D_GAMES, pickRandomGameKey } = require './arcade_games'
 
 DEFAULT_VERSUS_FILE = path.resolve 'versus_sessions.json'
 MAX_VERSUS = 100
@@ -292,7 +292,15 @@ buildInitialState = (game, random = Math.random) ->
         p2: { index: 0, correct: 0, done: false, finishMs: null }
       }
     else
-      throw new Error "Unsupported versus game: #{game}"
+      if game in SKILL_2D_GAMES
+        {
+          is2d: true
+          seed: Math.floor(random() * 1_000_000)
+          p1: { score: 0, label: '0', done: false }
+          p2: { score: 0, label: '0', done: false }
+        }
+      else
+        throw new Error "Unsupported versus game: #{game}"
 
 parseVersusCommand = (message, state = {}) ->
   text = String(message?.text ? '').trim()
@@ -310,14 +318,20 @@ parseVersusCommand = (message, state = {}) ->
   cleaned = cleaned.replace(/@\S+/g, ' ').replace(/\s+/g, ' ').trim()
 
   # Match "play <game> <wager>" OR direct interactive-only games like "@Friend penalty 100"
-  m = cleaned.match /^(?:play|vs|versus)\s+([a-z0-9_]+)\s+(\d+|all(?:-?in)?)$/i
+  m = cleaned.match /^(?:play|vs|versus)\s+([a-z0-9_]+)\s+(\d+|all(?:-?in)?|random|rand|rng)$/i
   if m
     game = GAME_ALIASES[m[1].toLowerCase()]
     return null unless game
     return { target, game, wager: parseWagerToken(m[2]) }
 
-  interactiveOnly = ['poker', 'plinko', 'penalty', 'football', 'soccer', 'reaction', 'reflex', 'memory', 'wordscramble', 'scramble', 'mathblitz', 'math', 'higherlower', 'hilo']
-  m2 = cleaned.match /^([a-z0-9_]+)\s+(\d+|all(?:-?in)?)$/i
+  interactiveOnly = [
+    'poker', 'plinko', 'penalty', 'football', 'soccer', 'reaction', 'reflex', 'memory',
+    'wordscramble', 'scramble', 'mathblitz', 'math', 'higherlower', 'hilo',
+    'dash', 'platformer', 'gd', 'flappy', 'flappybird', 'snake', 'breakout', 'bricks',
+    'invaders', 'space', 'shooter', 'stacker', 'stack', 'tower', 'aim', 'aimtrainer',
+    'pong', 'asteroids', 'dodge', 'frogger', 'crossy', 'random', 'rand', 'rng'
+  ]
+  m2 = cleaned.match /^([a-z0-9_]+)\s+(\d+|all(?:-?in)?|random|rand|rng)$/i
   if m2 and m2[1].toLowerCase() in interactiveOnly
     game = GAME_ALIASES[m2[1].toLowerCase()]
     return { target, game, wager: parseWagerToken(m2[2]) } if game
@@ -325,19 +339,20 @@ parseVersusCommand = (message, state = {}) ->
   null
 
 createVersusMatch = ({ challengerId, challengerName, opponentId, opponentName, game, wager }, file = DEFAULT_VERSUS_FILE, random = Math.random, nowMs = Date.now(), stateFile = undefined) ->
-  meta = ARCADE_GAMES[game]
+  resolvedGame = if game is 'random' then pickRandomGameKey(random) else game
+  meta = ARCADE_GAMES[resolvedGame]
   throw new Error 'Unknown game.' unless meta
   throw new Error 'You cannot challenge yourself.' if challengerId is opponentId
   assertNotJailed challengerId, stateFile, nowMs
-  bet = resolveWagerAmount wager, challengerId, stateFile
+  bet = resolveWagerAmount wager, challengerId, stateFile, random
 
   matches = loadVersusMatches file
-  id = "vs-#{game}-#{nowMs}-#{Math.random().toString(36).slice(2, 6)}"
+  id = "vs-#{resolvedGame}-#{nowMs}-#{Math.random().toString(36).slice(2, 6)}"
   p1Token = "#{Math.random().toString(36).slice(2)}#{Math.random().toString(36).slice(2)}".slice(0, 14)
   p2Token = "#{Math.random().toString(36).slice(2)}#{Math.random().toString(36).slice(2)}".slice(0, 14)
   match =
     id: id
-    game: game
+    game: resolvedGame
     gameName: meta.name
     emoji: meta.emoji
     wager: bet
@@ -349,7 +364,7 @@ createVersusMatch = ({ challengerId, challengerName, opponentId, opponentName, g
     p1Token: p1Token
     p2Token: p2Token
     dmSent: { p1: false, p2: false }
-    state: buildInitialState(game, random)
+    state: buildInitialState(resolvedGame, random)
     result: null
 
   matches[id] = match
@@ -865,6 +880,16 @@ submitVersusAction = (matchId, role, payload = {}, file = DEFAULT_VERSUS_FILE, s
             else if t2 < t1 then 'p2'
             else 'tie'
           settleVersusMatch match, winner, "Math Blitz: #{match.p1.displayName} (#{c1}/3 in #{(t1/1000).toFixed(1)}s) vs #{match.p2.displayName} (#{c2}/3 in #{(t2/1000).toFixed(1)}s)", stateFile, nowMs
+
+    else
+      if match.game in SKILL_2D_GAMES and action is 'score_update' and not me.done
+        sc = Number(payload.score)
+        me.score = if Number.isFinite(sc) then Math.max(0, Math.min(100000, sc)) else me.score
+        me.label = String(payload.label ? me.score).slice(0, 40)
+        me.done = true if Boolean(payload.done)
+        if s.p1.done and s.p2.done
+          winner = if s.p1.score > s.p2.score then 'p1' else if s.p2.score > s.p1.score then 'p2' else 'tie'
+          settleVersusMatch match, winner, "#{match.gameName}: #{match.p1.displayName} (#{s.p1.label}) vs #{match.p2.displayName} (#{s.p2.label})", stateFile, nowMs
 
   match.updatedAt = nowMs
   matches[matchId] = match

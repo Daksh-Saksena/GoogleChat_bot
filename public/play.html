@@ -182,6 +182,7 @@
     <div class="footer"><a href="/social-credit">Back to Social Credit Leaderboard</a></div>
   </div>
 
+  <script src="/arcade2d.js"></script>
   <script>
     const sessionId = location.pathname.split('/').filter(Boolean).pop();
     const stage = document.getElementById('stage');
@@ -793,6 +794,17 @@
       }
       const fn = GAMES[data.game];
       if (fn) fn();
+      else if (window.ARCADE_2D && window.ARCADE_2D[data.game]) {
+        const box = document.createElement('div');
+        box.style.width = '100%';
+        stage.innerHTML = '';
+        stage.appendChild(box);
+        window.ARCADE_2D[data.game](box, {
+          mode: 'solo',
+          seed: data.seed || Math.floor(Math.random() * 1000000),
+          onFinish: (r) => finishRound(r.outcome, r.multiplier, r.summary)
+        });
+      }
     }
     boot();
   </script>

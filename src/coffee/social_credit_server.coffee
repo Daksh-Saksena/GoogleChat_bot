@@ -61,6 +61,18 @@ handleSocialCreditRequest = (request, response, stateFile, api = null) ->
   url = new URL request.url, 'http://localhost'
   pathname = url.pathname
 
+  if request.method is 'GET' and pathname is '/arcade2d.js'
+    try
+      data = await fsp.readFile path.join(PUBLIC_DIR, 'arcade2d.js')
+      response.writeHead 200,
+        'Content-Type': 'application/javascript; charset=utf-8'
+        'Cache-Control': 'no-cache'
+      response.end data
+    catch error
+      response.writeHead 404, 'Content-Type': 'text/plain'
+      response.end 'Not found\n'
+    return true
+
   if request.method is 'GET' and /^\/versus\/[^/]+$/.test pathname
     await sendHtml response, path.join(PUBLIC_DIR, 'versus.html')
     return true
