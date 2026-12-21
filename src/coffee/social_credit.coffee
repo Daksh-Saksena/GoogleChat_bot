@@ -232,6 +232,95 @@ formatSocialCreditReply = (event) ->
   else
     "#{event.delta} Social Credit! 🚨 #{mention} is a bad boy (Total: #{event.newScore})"
 
+MAX_MINIGAME_WAGER = 50
+MINIGAME_COOLDOWN_MS = 3000
+SLOT_SYMBOLS = ['🍒', '🍋', '🔔', '💎', '7️⃣']
+lastPlayByUser = new Map()
+
+playSocialCreditMinigame = ({ userId, game, choice = 'heads', wager = 10 }, randomFn = Math.random, stateFile = DEFAULT_STATE_FILE, nowMs = Date.now()) ->
+  state = loadSocialCreditState stateFile
+  entry = state.scores[userId]
+  unless entry
+    throw new Error 'Select a valid citizen first.'
+
+  bet = Number.parseInt wager, 10
+  if not Number.isFinite(bet) or bet < 1 or bet > MAX_MINIGAME_WAGER
+    throw new Error "Wager must be between 1 and #{MAX_MINIGAME_WAGER} social credit."
+
+  lastPlayed = lastPlayByUser.get(userId) ? 0
+  if nowMs - lastPlayed < MINIGAME_COOLDOWN_MS
+    waitSec = Math.ceil((MINIGAME_COOLDOWN_MS - (nowMs - lastPlayed)) / 1000)
+    throw new Error "Slow down! Wait #{waitSec}s before playing again."
+  lastPlayByUser.set userId, nowMs
+
+  outcome = 'lose'
+  delta = -bet
+  detail = ''
+
+  if game is 'coinflip'
+    pick = if String(choice).toLowerCase() is 'tails' then 'tails' else 'heads'
+    flip = if randomFn() < 0.5 then 'heads' else 'tails'
+    if flip is pick
+      outcome = 'win'
+      delta = bet
+      detail = "Coin landed on #{flip.toUpperCase()}! You won +#{delta}"
+    else
+      detail = "Coin landed on #{flip.toUpperCase()}! You lost #{delta}"
+  else if game is 'dice'
+    pick = if String(choice).toLowerCase() is 'low' then 'low' else 'high'
+    roll = Math.floor(randomFn() * 6) + 1
+    isHigh = roll >= 4
+    won = (pick is 'high' and isHigh) or (pick is 'low' and not isHigh)
+    if won
+      outcome = 'win'
+      delta = bet
+      detail = "Rolled a #{roll}! You won +#{delta}"
+    else
+      detail = "Rolled a #{roll}! You lost #{delta}"
+  else if game is 'slots'
+    r1 = SLOT_SYMBOLS[Math.floor(randomFn() * SLOT_SYMBOLS.length)]
+    r2 = SLOT_SYMBOLS[Math.floor(randomFn() * SLOT_SYMBOLS.length)]
+    r3 = SLOT_SYMBOLS[Math.floor(randomFn() * SLOT_SYMBOLS.length)]
+    if r1 is r2 and r2 is r3
+      outcome = 'jackpot'
+      delta = bet * 5
+      detail = "[ #{r1} | #{r2} | #{r3} ] JACKPOT! +#{delta}"
+    else if r1 is r2 or r2 is r3 or r1 is r3
+      outcome = 'win'
+      delta = Math.max(1, Math.round(bet * 0.5))
+      detail = "[ #{r1} | #{r2} | #{r3} ] Pair! +#{delta}"
+    else
+      detail = "[ #{r1} | #{r2} | #{r3} ] No match! #{delta}"
+  else
+    throw new Error 'Unsupported minigame.'
+
+  entry.score = (Number(entry.score) or 0) + delta
+  state.scores[userId] = entry
+
+  event =
+    userId: userId
+    displayName: entry.displayName
+    kind: "minigame_#{game}"
+    game: game
+    bet: bet
+    outcome: outcome
+    delta: delta
+    newScore: entry.score
+    detail: detail
+    actorName: "#{entry.displayName} (#{game})"
+    timestamp: new Date(nowMs).toISOString()
+
+  state.history.unshift event
+  state.history = state.history.slice 0, MAX_HISTORY_ITEMS
+  saveSocialCreditState state, stateFile
+
+  event
+
+resetSocialCreditState = (stateFile = DEFAULT_STATE_FILE) ->
+  fresh = buildInitialState()
+  saveSocialCreditState fresh, stateFile
+  fresh
+
 getSocialCreditLeaderboard = (stateFile = DEFAULT_STATE_FILE, date = new Date()) ->
   state = loadSocialCreditState stateFile
   leaderboard = Object.values(state.scores).sort (a, b) ->
@@ -244,6 +333,7 @@ getSocialCreditLeaderboard = (stateFile = DEFAULT_STATE_FILE, date = new Date())
 
 module.exports = {
   CANONICAL_MEMBERS
+  MAX_MINIGAME_WAGER
   applySocialCreditChange
   applySocialCreditGamble
   extractTaggedTarget
@@ -255,5 +345,7 @@ module.exports = {
   parseGambleCommand
   parseSocialCreditCommand
   parseWhoHateCommand
+  playSocialCreditMinigame
+  resetSocialCreditState
   resolveSenderId
 }

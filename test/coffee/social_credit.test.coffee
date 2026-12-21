@@ -6,14 +6,13 @@ path = require 'node:path'
 { PassThrough } = require 'node:stream'
 {
   applySocialCreditChange
-  applySocialCreditGamble
-  formatGambleReply
   formatSocialCreditReply
   getDailyHatedMember
   getSocialCreditLeaderboard
-  parseGambleCommand
   parseSocialCreditCommand
   parseWhoHateCommand
+  playSocialCreditMinigame
+  resetSocialCreditState
 } = require '../../src/coffee/social_credit'
 { handleSocialCreditRequest } = require '../../src/coffee/social_credit_server'
 { routeMessage } = require '../../src/coffee/message_router'
@@ -107,29 +106,35 @@ test 'really bad boy deducts 1000 without restricting future social-credit chang
   strictEqual event.delta, -1000
   strictEqual event.newScore, -1000
 
-test 'gamble command supports jackpot, win, lose, and all-in', ->
+test 'minigames support coinflip, dice, slots with max wager 50, cooldown, and reset', ->
   stateFile = makeTempStateFile()
-  sender = { name: 'users/108231325290639098422', displayName: 'Aarush Rajesh' }
+  userId = 'users/108231325290639098422'
 
-  deepStrictEqual parseGambleCommand(text: 'Sonny gamble 50'), { amount: '50' }
-  deepStrictEqual parseGambleCommand(text: 'gamble all'), { amount: 'all' }
+  coinWin = playSocialCreditMinigame { userId, game: 'coinflip', choice: 'heads', wager: 25 }, (-> 0.1), stateFile, 10_000
+  strictEqual coinWin.delta, 25
+  strictEqual coinWin.newScore, 25
 
-  jackpot = applySocialCreditGamble sender, '50', (-> 0.01), stateFile
-  strictEqual jackpot.outcome, 'jackpot'
-  strictEqual jackpot.delta, 150
-  strictEqual jackpot.newScore, 150
-  ok formatGambleReply(jackpot).includes('JACKPOT')
+  diceLose = playSocialCreditMinigame { userId, game: 'dice', choice: 'high', wager: 10 }, (-> 0.1), stateFile, 15_000
+  strictEqual diceLose.delta, -10
+  strictEqual diceLose.newScore, 15
 
-  win = applySocialCreditGamble sender, 'all', (-> 0.25), stateFile
-  strictEqual win.outcome, 'win'
-  strictEqual win.delta, 150
-  strictEqual win.newScore, 300
+  slotsJackpot = playSocialCreditMinigame { userId, game: 'slots', wager: 10 }, (-> 0.1), stateFile, 20_000
+  strictEqual slotsJackpot.outcome, 'jackpot'
+  strictEqual slotsJackpot.delta, 50
+  strictEqual slotsJackpot.newScore, 65
 
-  lose = applySocialCreditGamble sender, '100', (-> 0.8), stateFile
-  strictEqual lose.outcome, 'lose'
-  strictEqual lose.delta, -100
-  strictEqual lose.newScore, 200
-  ok formatGambleReply(lose).includes('LOST')
+  # Cooldown blocks rapid spam within 3s
+  { throws } = require 'node:assert'
+  throws (-> playSocialCreditMinigame { userId, game: 'coinflip', choice: 'heads', wager: 10 }, (-> 0.1), stateFile, 21_000), /Slow down/
+
+  # Wager over 50 is rejected
+  throws (-> playSocialCreditMinigame { userId, game: 'coinflip', choice: 'heads', wager: 100 }, (-> 0.1), stateFile, 25_000), /between 1 and 50/
+
+  # Reset restores everyone to 0
+  resetSocialCreditState stateFile
+  { leaderboard, history } = getSocialCreditLeaderboard stateFile
+  strictEqual leaderboard.find((e) -> e.userId is userId).score, 0
+  strictEqual history.length, 0
 
 test 'getDailyHatedMember picks one consistent person per IST day', ->
   d1 = new Date '2026-12-21T10:00:00Z'
@@ -138,7 +143,7 @@ test 'getDailyHatedMember picks one consistent person per IST day', ->
   ok parseWhoHateCommand(text: 'sonny who do you hate?')
   ok parseWhoHateCommand(text: 'who does sonny hate')
 
-test 'routeMessage routes @Name IS A BAD BOY and gamble without mentioning Sonny', ->
+test 'routeMessage routes @Name IS A BAD BOY without mentioning Sonny and ignores chat gamble', ->
   action = routeMessage(
     text: '@Eshant IS A BAD BOY'
     sender: email: 'dakshsaksena2011@gmail.com'
@@ -150,12 +155,11 @@ test 'routeMessage routes @Name IS A BAD BOY and gamble without mentioning Sonny
   strictEqual action.kind, 'bad'
   strictEqual action.target.userId, 'users/106475513799107614379'
 
-  gambleAction = routeMessage(
+  chatGamble = routeMessage(
     text: 'gamble 50'
     sender: email: 'aarush@example.com'
   , [], { botEmail: 'bot@example.com', sleeping: false })
-  strictEqual gambleAction.type, 'gamble'
-  strictEqual gambleAction.amount, '50'
+  strictEqual chatGamble, null
 
 test 'handleSocialCreditRequest serves /social-credit and /api/social-credit', ->
   stateFile = makeTempStateFile()

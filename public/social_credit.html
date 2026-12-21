@@ -28,7 +28,7 @@
     }
 
     .container {
-      max-width: 760px;
+      max-width: 780px;
       margin: 0 auto;
       display: flex;
       flex-direction: column;
@@ -67,7 +67,7 @@
       color: #fde68a;
     }
 
-    .refresh-btn {
+    .btn {
       background: rgba(255, 255, 255, 0.08);
       color: var(--text);
       border: 1px solid var(--border);
@@ -78,9 +78,9 @@
       cursor: pointer;
     }
 
-    .refresh-btn:hover {
-      background: rgba(255, 255, 255, 0.14);
-    }
+    .btn:hover { background: rgba(255, 255, 255, 0.15); }
+    .btn.primary { background: rgba(34, 197, 94, 0.2); border-color: rgba(34, 197, 94, 0.5); color: #86efac; }
+    .btn.primary:hover { background: rgba(34, 197, 94, 0.3); }
 
     .card {
       background: var(--panel);
@@ -91,7 +91,7 @@
 
     .card-title {
       padding: 14px 20px;
-      font-size: 14px;
+      font-size: 13px;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.8px;
@@ -101,6 +101,80 @@
       justify-content: space-between;
       align-items: center;
     }
+
+    .casino-body {
+      padding: 16px 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .controls-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
+    select, input[type="number"] {
+      background: rgba(11, 15, 25, 0.85);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-size: 14px;
+      outline: none;
+    }
+
+    select { flex: 1; min-width: 170px; }
+    input[type="number"] { width: 90px; }
+
+    .games-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 12px;
+    }
+
+    .game-box {
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .game-box h3 {
+      margin: 0;
+      font-size: 15px;
+    }
+
+    .game-box p {
+      margin: 0;
+      font-size: 12px;
+      color: var(--muted);
+    }
+
+    .game-actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .result-banner {
+      padding: 10px 14px;
+      border-radius: 10px;
+      font-size: 14px;
+      font-weight: 700;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid var(--border);
+      display: none;
+    }
+
+    .result-banner.show { display: block; }
+    .result-banner.win { color: #86efac; border-color: rgba(34, 197, 94, 0.45); background: rgba(34, 197, 94, 0.12); }
+    .result-banner.lose { color: #fca5a5; border-color: rgba(239, 68, 68, 0.45); background: rgba(239, 68, 68, 0.12); }
 
     .row {
       display: flex;
@@ -125,11 +199,7 @@
     .rank.top2 { color: #e2e8f0; }
     .rank.top3 { color: #d97706; }
 
-    .name-col {
-      flex: 1;
-      min-width: 0;
-    }
-
+    .name-col { flex: 1; min-width: 0; }
     .name {
       font-weight: 700;
       font-size: 16px;
@@ -137,12 +207,7 @@
       overflow: hidden;
       text-overflow: ellipsis;
     }
-
-    .status {
-      font-size: 12px;
-      color: var(--muted);
-      margin-top: 2px;
-    }
+    .status { font-size: 12px; color: var(--muted); margin-top: 2px; }
 
     .score {
       font-size: 18px;
@@ -153,15 +218,8 @@
       background: rgba(255, 255, 255, 0.06);
     }
 
-    .score.good {
-      color: #86efac;
-      background: rgba(34, 197, 94, 0.16);
-    }
-
-    .score.bad {
-      color: #fca5a5;
-      background: rgba(239, 68, 68, 0.16);
-    }
+    .score.good { color: #86efac; background: rgba(34, 197, 94, 0.16); }
+    .score.bad { color: #fca5a5; background: rgba(239, 68, 68, 0.16); }
 
     .history-item {
       padding: 11px 20px;
@@ -174,22 +232,10 @@
     }
 
     .history-item:last-child { border-bottom: none; }
-
-    .history-time {
-      font-size: 12px;
-      color: var(--muted);
-      white-space: nowrap;
-    }
-
+    .history-time { font-size: 12px; color: var(--muted); white-space: nowrap; }
     .delta.good { color: #86efac; font-weight: 700; }
     .delta.bad { color: #fca5a5; font-weight: 700; }
-
-    .empty {
-      padding: 20px;
-      color: var(--muted);
-      font-size: 14px;
-      text-align: center;
-    }
+    .empty { padding: 20px; color: var(--muted); font-size: 14px; text-align: center; }
   </style>
 </head>
 <body>
@@ -197,10 +243,59 @@
     <div class="header">
       <div>
         <h1>Social Credit Leaderboard</h1>
-        <p>Chat: <code>@Name IS A GOOD BOY</code> / <code>@Name IS A BAD BOY</code> (0 to 100) • <code>gamble 50</code> / <code>gamble all</code></p>
+        <p>Chat: <code>@Name IS A GOOD BOY</code> / <code>@Name IS A BAD BOY</code> (0 to 100 pts)</p>
         <p id="hatedBanner" style="color: #fca5a5; font-weight: 700; margin-top: 6px;">Loading today's hated citizen...</p>
       </div>
-      <button class="refresh-btn" id="refreshBtn">Refresh</button>
+      <button class="btn" id="refreshBtn">Refresh</button>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>Social Credit Minigames</span>
+        <span>Max wager: 50 pts (3s cooldown)</span>
+      </div>
+      <div class="casino-body">
+        <div class="controls-row">
+          <select id="playerSelect">
+            <option value="">Loading citizens...</option>
+          </select>
+          <input type="number" id="wagerInput" min="1" max="50" value="10" />
+          <button class="btn" onclick="setWager(5)">5</button>
+          <button class="btn" onclick="setWager(10)">10</button>
+          <button class="btn" onclick="setWager(25)">25</button>
+          <button class="btn" onclick="setWager(50)">50</button>
+        </div>
+
+        <div class="games-grid">
+          <div class="game-box">
+            <h3>🪙 Coinflip</h3>
+            <p>50/50 double or nothing.</p>
+            <div class="game-actions">
+              <button class="btn primary" onclick="playGame('coinflip', 'heads')">Heads</button>
+              <button class="btn primary" onclick="playGame('coinflip', 'tails')">Tails</button>
+            </div>
+          </div>
+
+          <div class="game-box">
+            <h3>🎲 Dice (High / Low)</h3>
+            <p>High = 4-6, Low = 1-3.</p>
+            <div class="game-actions">
+              <button class="btn primary" onclick="playGame('dice', 'high')">High (4-6)</button>
+              <button class="btn primary" onclick="playGame('dice', 'low')">Low (1-3)</button>
+            </div>
+          </div>
+
+          <div class="game-box">
+            <h3>🎰 Mini Slots</h3>
+            <p>Pair = +0.5x, Triple = +5x!</p>
+            <div class="game-actions">
+              <button class="btn primary" onclick="playGame('slots', 'spin')">Spin Reels</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="gameResult" class="result-banner"></div>
+      </div>
     </div>
 
     <div class="card">
@@ -227,6 +322,13 @@
     const leaderboardEl = document.getElementById('leaderboard');
     const historyEl = document.getElementById('history');
     const updatedAtEl = document.getElementById('updatedAt');
+    const playerSelect = document.getElementById('playerSelect');
+    const wagerInput = document.getElementById('wagerInput');
+    const gameResultEl = document.getElementById('gameResult');
+
+    function setWager(val) {
+      wagerInput.value = val;
+    }
 
     function statusLabel(entry) {
       const score = entry.score;
@@ -243,6 +345,34 @@
         .replace(/>/g, '&gt;');
     }
 
+    async function playGame(game, choice) {
+      const userId = playerSelect.value;
+      const wager = Number(wagerInput.value);
+      if (!userId) {
+        showGameResult('Pick your name first!', false);
+        return;
+      }
+      try {
+        const resp = await fetch('/api/social-credit/minigame', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ userId, game, choice, wager })
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || 'Could not play.');
+        const ev = data.event;
+        showGameResult(`${ev.detail} (New Total: ${ev.newScore})`, ev.delta >= 0);
+        await loadLeaderboard();
+      } catch (err) {
+        showGameResult(err.message, false);
+      }
+    }
+
+    function showGameResult(text, isWin) {
+      gameResultEl.textContent = text;
+      gameResultEl.className = 'result-banner show ' + (isWin ? 'win' : 'lose');
+    }
+
     async function loadLeaderboard() {
       try {
         const resp = await fetch('/api/social-credit');
@@ -253,6 +383,15 @@
         const hatedBanner = document.getElementById('hatedBanner');
         if (hated && hated.displayName) {
           hatedBanner.textContent = `Today Sonny Hates: ${hated.displayName}`;
+        }
+
+        const prevPlayer = playerSelect.value || localStorage.getItem('sc_selected_player') || '';
+        if (rows.length > 0 && playerSelect.options.length <= 1) {
+          playerSelect.innerHTML = '<option value="">-- Select your name --</option>' +
+            rows.slice().sort((a, b) => a.displayName.localeCompare(b.displayName)).map(entry =>
+              `<option value="${escapeHtml(entry.userId)}">${escapeHtml(entry.displayName)}</option>`
+            ).join('');
+          if (prevPlayer) playerSelect.value = prevPlayer;
         }
 
         if (rows.length === 0) {
@@ -302,6 +441,9 @@
       }
     }
 
+    playerSelect.addEventListener('change', () => {
+      try { localStorage.setItem('sc_selected_player', playerSelect.value); } catch (_) {}
+    });
     document.getElementById('refreshBtn').addEventListener('click', loadLeaderboard);
     loadLeaderboard();
     setInterval(loadLeaderboard, 10000);
