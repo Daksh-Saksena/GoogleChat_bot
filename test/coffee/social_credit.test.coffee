@@ -6,12 +6,14 @@ path = require 'node:path'
 { PassThrough } = require 'node:stream'
 {
   acceptFriendChallenge
+  acceptRpsChallenge
   acceptStockBet
   applySocialCreditChange
   applySocialCreditSteal
   cancelFriendChallenge
   cancelStockBet
   createFriendChallenge
+  createRpsChallenge
   createStockBet
   formatSocialCreditReply
   formatSocialCreditStealReply
@@ -367,6 +369,28 @@ test 'routeMessage routes Sonny steal commands with their tagged target', ->
   , [], { botEmail: 'bot@example.com', botName: 'Sonny', sleeping: false })
   strictEqual action.type, 'social_credit_steal'
   strictEqual action.target.userId, target.userId
+
+test '1v1 friend RPS challenge hides move until opponent replies and pays winner', ->
+  stateFile = makeTempStateFile()
+  challengerId = 'users/108231325290639098422'
+  opponentId = 'users/106475513799107614379'
+
+  rpsRoute = routeMessage(
+    text: '@Eshant rps rock 20'
+    sender: email: 'aarush@example.com'
+  , [], { botEmail: 'bot@example.com', sleeping: false })
+  strictEqual rpsRoute.type, 'duel'
+  strictEqual rpsRoute.action, 'create_rps'
+  strictEqual rpsRoute.move, 'rock'
+  strictEqual rpsRoute.wager, 20
+
+  challenge = createRpsChallenge { challengerId, opponentId, move: 'rock', wager: 20 }, stateFile, 1000
+  result = acceptRpsChallenge challenge.id, 'paper', stateFile, 2000
+  strictEqual result.tie, false
+  strictEqual result.winnerId, opponentId
+  strictEqual result.loserId, challengerId
+  strictEqual result.winnerScore, 20
+  strictEqual result.loserScore, -20
 
 test 'handleSocialCreditRequest serves /social-credit and /api/social-credit', ->
   stateFile = makeTempStateFile()

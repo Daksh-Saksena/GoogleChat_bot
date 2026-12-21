@@ -101,13 +101,13 @@ routeMessage = (message, messages = [], state = {}) ->
     if parseGamesHelpCommand message
       return { type: 'games_help' }
 
-    minigameCmd = parseChatMinigameCommand message
-    if minigameCmd
-      return Object.assign { type: 'minigame' }, minigameCmd
-
     duelCmd = parseChatDuelCommand message, state
     if duelCmd
       return Object.assign { type: 'duel' }, duelCmd
+
+    minigameCmd = parseChatMinigameCommand message
+    if minigameCmd
+      return Object.assign { type: 'minigame' }, minigameCmd
 
     stockCmd = parseChatStockBetCommand message, state
     if stockCmd
