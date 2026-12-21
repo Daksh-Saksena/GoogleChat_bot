@@ -279,12 +279,16 @@
             const cls = item.delta >= 0 ? 'good' : 'bad';
             const prefix = item.delta > 0 ? '+' : '';
             const time = item.timestamp ? new Date(item.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
+            const description = item.kind === 'steal_success'
+              ? `stole from <strong>${escapeHtml(item.targetDisplayName)}</strong>`
+              : item.kind === 'steal_caught'
+                ? `was caught stealing from <strong>${escapeHtml(item.targetDisplayName)}</strong>`
+                : `to <strong>${escapeHtml(item.displayName)}</strong> (by ${escapeHtml(item.actorName)})`;
             return `
               <div class="history-item">
                 <div>
                   <span class="delta ${cls}">${prefix}${item.delta}</span>
-                  to <strong>${escapeHtml(item.displayName)}</strong>
-                  (by ${escapeHtml(item.actorName)})
+                  ${description}
                 </div>
                 <div class="history-time">${time}</div>
               </div>

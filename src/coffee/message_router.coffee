@@ -8,6 +8,7 @@
   parseChatStockBetCommand
   parseGamesHelpCommand
   parseSocialCreditCommand
+  parseSocialCreditStealCommand
   parseWhoHateCommand
 } = require './social_credit'
 
@@ -90,6 +91,12 @@ routeMessage = (message, messages = [], state = {}) ->
   unless state.sleeping
     if parseWhoHateCommand message
       return { type: 'who_hate' }
+
+    socialCreditStealCmd = parseSocialCreditStealCommand message, state
+    if socialCreditStealCmd
+      return
+        type: 'social_credit_steal'
+        target: socialCreditStealCmd.target
 
     if parseGamesHelpCommand message
       return { type: 'games_help' }

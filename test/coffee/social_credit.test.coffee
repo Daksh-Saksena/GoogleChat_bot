@@ -8,11 +8,13 @@ path = require 'node:path'
   acceptFriendChallenge
   acceptStockBet
   applySocialCreditChange
+  applySocialCreditSteal
   cancelFriendChallenge
   cancelStockBet
   createFriendChallenge
   createStockBet
   formatSocialCreditReply
+  formatSocialCreditStealReply
   getDailyHatedMember
   getSocialCreditLeaderboard
   parseChatDuelCommand
@@ -20,6 +22,7 @@ path = require 'node:path'
   parseChatStockBetCommand
   parseGamesHelpCommand
   parseSocialCreditCommand
+  parseSocialCreditStealCommand
   parseWhoHateCommand
   playSocialCreditMinigame
   resetSocialCreditState
@@ -107,6 +110,86 @@ test 'applySocialCreditChange updates score by random 0 to 100 and formats reply
   eshant = leaderboard.find (e) -> e.userId is target.userId
   strictEqual eshant.score, 50
   strictEqual history.length, 2
+
+test 'steal command parses a tagged target and transfers a random share on success', ->
+  stateFile = makeTempStateFile()
+  actor = { name: 'users/108674968642475738151', displayName: 'Daksh Saksena' }
+  target = { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
+  parse = parseSocialCreditStealCommand
+    text: '@Sonny steal @Eshant'
+    annotations: [
+      {
+        type: 'USER_MENTION'
+        userMention:
+          user:
+            name: 'users/bot'
+            displayName: 'Sonny'
+      }
+      {
+        type: 'USER_MENTION'
+        userMention:
+          user:
+            name: target.userId
+            displayName: target.displayName
+      }
+    ]
+  deepStrictEqual parse.target, target
+  strictEqual parseSocialCreditStealCommand(text: 'steal the show'), null
+
+  applySocialCreditChange target, 'good', 'Sonny', (-> 0.5), stateFile
+  # Seed the actor with a positive balance, then make the steal succeed at 50%.
+  applySocialCreditChange { userId: actor.name, displayName: actor.displayName }, 'good', 'Sonny', (-> 0.5), stateFile
+  rolls = [0.2, 0.999]
+  event = applySocialCreditSteal actor, target, (-> rolls.shift()), stateFile
+  strictEqual event.outcome, 'success'
+  strictEqual event.amount, 25
+  strictEqual event.newScore, 75
+  strictEqual event.targetNewScore, 25
+  ok formatSocialCreditStealReply(event).includes('hehe boi <users/108674968642475738151> stole 25 from <users/106475513799107614379>')
+  { leaderboard } = getSocialCreditLeaderboard stateFile
+  strictEqual leaderboard.find((entry) -> entry.userId is actor.name).score, 75
+  strictEqual leaderboard.find((entry) -> entry.userId is target.userId).score, 25
+
+test 'failed steals shame the thief and apply the correct loss for positive or negative balances', ->
+  stateFile = makeTempStateFile()
+  actor = { name: 'users/108674968642475738151', displayName: 'Daksh Saksena' }
+  target = { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
+  applySocialCreditChange target, 'good', 'Sonny', (-> 0.5), stateFile
+  applySocialCreditChange { userId: actor.name, displayName: actor.displayName }, 'good', 'Sonny', (-> 0.5), stateFile
+
+  rolls = [0.8, 0.99999]
+  event = applySocialCreditSteal actor, target, (-> rolls.shift()), stateFile
+  strictEqual event.outcome, 'caught'
+  strictEqual event.amount, 25
+  strictEqual event.newScore, 25
+  strictEqual event.targetNewScore, 50
+  ok formatSocialCreditStealReply(event).includes('publicly shamed! You lost 25 Social Credit')
+
+  applySocialCreditChange { userId: actor.name, displayName: actor.displayName }, 'bad', 'Sonny', (-> 0.999), stateFile
+  rolls = [0.8, 0.99999]
+  event = applySocialCreditSteal actor, target, (-> rolls.shift()), stateFile
+  strictEqual event.amount, 10000
+  strictEqual event.newScore, -10075
+
+test 'stealing rejects self-targets and victims without positive credit', ->
+  target = { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
+  self = applySocialCreditSteal(
+    { name: target.userId, displayName: target.displayName },
+    target,
+    (-> throw new Error('random should not run')),
+    makeTempStateFile()
+  )
+  ok self.invalid
+  ok self.message.includes('cannot steal from yourself')
+
+  empty = applySocialCreditSteal(
+    { name: 'users/108674968642475738151', displayName: 'Daksh Saksena' },
+    target,
+    (-> throw new Error('random should not run')),
+    makeTempStateFile()
+  )
+  ok empty.invalid
+  ok empty.message.includes('no positive social credit')
 
 test 'really bad boy deducts 1000 without restricting future social-credit changes', ->
   stateFile = makeTempStateFile()
@@ -259,6 +342,31 @@ test 'routeMessage routes @Name IS A BAD BOY without mentioning Sonny and ignore
   strictEqual stockAction.durationMinutes, 5
 
   ok parseGamesHelpCommand(text: 'Sonny games')
+
+test 'routeMessage routes Sonny steal commands with their tagged target', ->
+  target = { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
+  action = routeMessage(
+    text: '@Sonny steal @Eshant'
+    annotations: [
+      {
+        type: 'USER_MENTION'
+        userMention:
+          user:
+            name: 'users/bot'
+            displayName: 'Sonny'
+      }
+      {
+        type: 'USER_MENTION'
+        userMention:
+          user:
+            name: target.userId
+            displayName: target.displayName
+      }
+    ]
+    sender: name: 'users/108674968642475738151', displayName: 'Daksh Saksena'
+  , [], { botEmail: 'bot@example.com', botName: 'Sonny', sleeping: false })
+  strictEqual action.type, 'social_credit_steal'
+  strictEqual action.target.userId, target.userId
 
 test 'handleSocialCreditRequest serves /social-credit and /api/social-credit', ->
   stateFile = makeTempStateFile()

@@ -19,10 +19,12 @@ path = require 'node:path'
   acceptFriendChallenge
   acceptStockBet
   applySocialCreditChange
+  applySocialCreditSteal
   cancelFriendChallenge
   cancelStockBet
   createFriendChallenge
   createStockBet
+  formatSocialCreditStealReply
   formatSocialCreditReply
   getDailyHatedMember
   getSocialCreditLeaderboard
@@ -331,6 +333,9 @@ class BotRuntime
         actorName = message.sender?.displayName ? 'Someone'
         event = applySocialCreditChange action.target, action.kind, actorName, @random
         await @postReply formatSocialCreditReply(event), message
+      when 'social_credit_steal'
+        event = applySocialCreditSteal message.sender, action.target, @random
+        await @postReply formatSocialCreditStealReply(event), message
       when 'games_help'
         await @postReply MINIGAME_RULES_TEXT, message
       when 'minigame'

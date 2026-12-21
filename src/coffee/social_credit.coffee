@@ -65,6 +65,7 @@ extractTaggedTarget = (message, botEmail = '', botName = '') ->
     continue unless userId or displayName
     continue if botEmail and userId.toLowerCase() is "users/#{botEmail.toLowerCase()}"
     continue if botName and displayName.toLowerCase() is botName.toLowerCase()
+    continue if /^(sonny|sunny|tarkin)$/i.test displayName
     resolvedId = userId or "name:#{displayName.toLowerCase()}"
     resolvedName = CANONICAL_BY_ID[resolvedId] ? (displayName or resolvedId)
     return { userId: resolvedId, displayName: resolvedName }
@@ -73,6 +74,7 @@ extractTaggedTarget = (message, botEmail = '', botName = '') ->
   match = text.match TEXT_MENTION_PATTERN
   if match
     key = match[1].toLowerCase()
+    return null if /^(sonny|sunny|tarkin)$/i.test key
     userId = MEMBER_NAME_TO_USER_ID[key]
     if userId
       return { userId, displayName: CANONICAL_BY_ID[userId] ? match[1] }
@@ -98,6 +100,12 @@ parseGambleCommand = (message) ->
   match = text.match /\bgamble\s+(all|\d+)\b/i
   return null unless match
   { amount: match[1].toLowerCase() }
+
+parseSocialCreditStealCommand = (message, state = {}) ->
+  return null unless /\bsteal\b/i.test(String(message?.text ? ''))
+  target = extractTaggedTarget message, state.botEmail, state.botName
+  return null unless target
+  { target }
 
 parseWhoHateCommand = (message) ->
   text = String(message?.text ? '')
@@ -224,6 +232,78 @@ formatGambleReply = (event) ->
     "🎰 #{mention} bet #{event.bet} and WON +#{event.delta} Social Credit! (Total: #{event.newScore})"
   else
     "🎰 #{mention} bet #{event.bet} and LOST #{event.delta} Social Credit! 💀 (Total: #{event.newScore})"
+
+applySocialCreditSteal = (sender = {}, target, randomFn = Math.random, stateFile = DEFAULT_STATE_FILE) ->
+  displayName = String(sender.displayName ? 'Someone').trim() or 'Someone'
+  userId = resolveSenderId(sender) ? "name:#{displayName.toLowerCase()}"
+  actorName = CANONICAL_BY_ID[userId] ? displayName
+  return { invalid: true, message: 'You cannot steal from yourself.' } if userId is target.userId
+
+  state = loadSocialCreditState stateFile
+  actor = state.scores[userId] ? {
+    userId: userId
+    displayName: actorName
+    score: 0
+  }
+  victim = state.scores[target.userId] ? {
+    userId: target.userId
+    displayName: target.displayName
+    score: 0
+  }
+  actor.displayName = actorName
+  victim.displayName = target.displayName if target.displayName
+  actorScore = Number(actor.score) or 0
+  victimScore = Number(victim.score) or 0
+  return { invalid: true, message: "#{victim.displayName} has no positive social credit to steal." } unless victimScore > 0
+
+  if randomFn() < 0.5
+    percentage = Math.floor(randomFn() * 51)
+    amount = Math.floor(victimScore * percentage / 100)
+    actor.score = actorScore + amount
+    victim.score = victimScore - amount
+    kind = 'steal_success'
+    delta = amount
+    outcome = 'success'
+  else
+    amount = if actorScore < 0
+      Math.floor(randomFn() * 10001)
+    else
+      percentage = Math.floor(randomFn() * 51)
+      Math.floor(actorScore * percentage / 100)
+    actor.score = actorScore - amount
+    kind = 'steal_caught'
+    delta = -amount
+    outcome = 'caught'
+
+  state.scores[userId] = actor
+  state.scores[target.userId] = victim
+  event =
+    userId: userId
+    displayName: actor.displayName
+    targetUserId: target.userId
+    targetDisplayName: victim.displayName
+    kind: kind
+    outcome: outcome
+    amount: amount
+    delta: delta
+    newScore: actor.score
+    targetNewScore: victim.score
+    actorName: actor.displayName
+    timestamp: new Date().toISOString()
+
+  state.history.unshift event
+  state.history = state.history.slice 0, MAX_HISTORY_ITEMS
+  saveSocialCreditState state, stateFile
+  event
+
+formatSocialCreditStealReply = (event) ->
+  return event.message if event?.invalid
+  actor = if event.userId.startsWith('users/') then "<#{event.userId}>" else event.displayName
+  target = if event.targetUserId.startsWith('users/') then "<#{event.targetUserId}>" else event.targetDisplayName
+  if event.outcome is 'success'
+    "hehe boi #{actor} stole #{event.amount} from #{target}! (Your total: #{event.newScore}; their total: #{event.targetNewScore})"
+  else
+    "🚨 #{actor} was caught stealing from #{target} and publicly shamed! You lost #{event.amount} Social Credit. (Your total: #{event.newScore})"
 
 formatSocialCreditReply = (event) ->
   mention = if event.userId.startsWith('users/') then "<#{event.userId}>" else event.displayName
@@ -791,14 +871,14 @@ module.exports = {
   acceptFriendChallenge
   acceptStockBet
   applySocialCreditChange
-  applySocialCreditGamble
+  applySocialCreditSteal
   cancelFriendChallenge
   cancelStockBet
   createFriendChallenge
   createStockBet
   extractTaggedTarget
   fetchStockPrice
-  formatGambleReply
+  formatSocialCreditStealReply
   formatSocialCreditReply
   getDailyHatedMember
   getSocialCreditLeaderboard
@@ -806,8 +886,8 @@ module.exports = {
   parseChatDuelCommand
   parseChatMinigameCommand
   parseChatStockBetCommand
-  parseGambleCommand
   parseGamesHelpCommand
+  parseSocialCreditStealCommand
   parseSocialCreditCommand
   parseWhoHateCommand
   playSocialCreditMinigame
