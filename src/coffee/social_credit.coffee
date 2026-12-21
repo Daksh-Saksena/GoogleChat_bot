@@ -326,8 +326,8 @@ playSocialCreditMinigame = ({ userId, game, choice = 'heads', wager = 10 }, rand
     throw new Error 'Select a valid citizen first.'
 
   bet = Number.parseInt wager, 10
-  if not Number.isFinite(bet) or bet < 1 or bet > MAX_MINIGAME_WAGER
-    throw new Error "Wager must be between 1 and #{MAX_MINIGAME_WAGER} social credit."
+  if not Number.isFinite(bet) or bet < 1
+    throw new Error 'Wager must be at least 1 social credit.'
 
   lastPlayed = lastPlayByUser.get(userId) ? 0
   if nowMs - lastPlayed < MINIGAME_COOLDOWN_MS
@@ -527,8 +527,8 @@ createRpsChallenge = ({ challengerId, opponentId, wager = 10 }, stateFile = DEFA
   throw new Error 'You cannot challenge yourself!' if challengerId is opponentId
 
   bet = Number.parseInt wager, 10
-  if not Number.isFinite(bet) or bet < 1 or bet > MAX_MINIGAME_WAGER
-    throw new Error "Wager must be between 1 and #{MAX_MINIGAME_WAGER} social credit."
+  if not Number.isFinite(bet) or bet < 1
+    throw new Error 'Wager must be at least 1 social credit.'
 
   challenge =
     id: "rps-#{nowMs}-#{Math.random().toString(36).slice(2, 7)}"
@@ -673,8 +673,8 @@ createFriendChallenge = ({ challengerId, opponentId, wager = 10 }, stateFile = D
   throw new Error 'You cannot bet against yourself!' if challengerId is opponentId
 
   bet = Number.parseInt wager, 10
-  if not Number.isFinite(bet) or bet < 1 or bet > MAX_MINIGAME_WAGER
-    throw new Error "Wager must be between 1 and #{MAX_MINIGAME_WAGER} social credit."
+  if not Number.isFinite(bet) or bet < 1
+    throw new Error 'Wager must be at least 1 social credit.'
 
   challenge =
     id: "#{nowMs}-#{Math.random().toString(36).slice(2, 8)}"
@@ -789,8 +789,8 @@ createStockBet = ({ creatorId, opponentId, ticker, direction = 'up', wager = 15,
 
   dir = if String(direction).toLowerCase() is 'down' then 'down' else 'up'
   bet = Number.parseInt wager, 10
-  if not Number.isFinite(bet) or bet < 1 or bet > MAX_MINIGAME_WAGER
-    throw new Error "Wager must be between 1 and #{MAX_MINIGAME_WAGER} social credit."
+  if not Number.isFinite(bet) or bet < 1
+    throw new Error 'Wager must be at least 1 social credit.'
 
   mins = Number.parseInt durationMinutes, 10
   mins = 5 unless mins in [1, 5, 15, 60]
@@ -985,7 +985,7 @@ parseChatStockBetCommand = (message, state = {}) ->
       durationMinutes: durationMinutes
   null
 
-MINIGAME_RULES_TEXT = """🎰 *SOCIAL CREDIT MINIGAMES & RULES* (Max wager: 50, 3s cooldown)
+MINIGAME_RULES_TEXT = """🎰 *SOCIAL CREDIT MINIGAMES & RULES* (No wager limit for minigames, 3s cooldown)
 • `coinflip <heads|tails> <wager>` (+1x)
 • `dice <high|low> <wager>` (+1x)
 • `lucky <1-6> <wager>` (+5x)

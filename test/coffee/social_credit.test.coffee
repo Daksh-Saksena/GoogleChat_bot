@@ -203,7 +203,7 @@ test 'really bad boy deducts 1000 without restricting future social-credit chang
   strictEqual event.delta, -1000
   strictEqual event.newScore, -1000
 
-test 'minigames support coinflip, dice, slots with max wager 50, cooldown, and reset', ->
+test 'minigames support coinflip, dice, slots with no wager limit, cooldown, and reset', ->
   stateFile = makeTempStateFile()
   userId = 'users/108231325290639098422'
 
@@ -233,8 +233,12 @@ test 'minigames support coinflip, dice, slots with max wager 50, cooldown, and r
   { throws } = require 'node:assert'
   throws (-> playSocialCreditMinigame { userId, game: 'coinflip', choice: 'heads', wager: 10 }, (-> 0.1), stateFile, 36_000), /Slow down/
 
-  # Wager over 50 is rejected
-  throws (-> playSocialCreditMinigame { userId, game: 'coinflip', choice: 'heads', wager: 100 }, (-> 0.1), stateFile, 40_000), /between 1 and 50/
+  # Large wagers have no upper limit for minigames
+  bigBet = playSocialCreditMinigame { userId, game: 'coinflip', choice: 'heads', wager: 900 }, (-> 0.1), stateFile, 40_000
+  strictEqual bigBet.delta, 900
+
+  # Wager below 1 is rejected
+  throws (-> playSocialCreditMinigame { userId, game: 'coinflip', choice: 'heads', wager: 0 }, (-> 0.1), stateFile, 45_000), /at least 1/
 
   # Reset restores everyone to 0
   resetSocialCreditState stateFile
