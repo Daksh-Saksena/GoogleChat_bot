@@ -860,18 +860,25 @@ fetchStockPrice = (ticker, fetchFn = fetch) ->
   symbol = String(ticker ? '').trim().toUpperCase()
   unless /^[A-Z0-9.\-^]{1,15}$/.test symbol
     throw new Error 'Enter a valid stock ticker (e.g. NVDA, AAPL, TSLA, BTC-USD).'
-  url = "https://query1.finance.yahoo.com/v8/finance/chart/#{encodeURIComponent(symbol)}?interval=1m&range=1d"
+  url = "https://query1.finance.yahoo.com/v8/finance/chart/#{encodeURIComponent(symbol)}?interval=1m&range=1d&includePrePost=true"
   resp = await fetchFn url,
     headers: { 'User-Agent': 'Mozilla/5.0' }
     signal: AbortSignal.timeout(8000)
   throw new Error "Could not fetch #{symbol} (HTTP #{resp.status})." unless resp.ok
   data = await resp.json()
-  meta = data?.chart?.result?[0]?.meta
-  price = Number meta?.regularMarketPrice
+  result = data?.chart?.result?[0]
+  meta = result?.meta
+  closes = (result?.indicators?.quote?[0]?.close ? []).filter (v) -> Number.isFinite(Number(v)) and Number(v) > 0
+  latestCandle = if closes.length > 0 then Number(closes[closes.length - 1]) else NaN
+  price =
+    if Number.isFinite(latestCandle) and latestCandle > 0
+      latestCandle
+    else
+      Number(meta?.postMarketPrice ? meta?.preMarketPrice ? meta?.regularMarketPrice)
   throw new Error "Ticker #{symbol} not found." unless Number.isFinite(price) and price > 0
   {
     symbol: meta?.symbol ? symbol
-    price: price
+    price: Number(price.toFixed(4))
     currency: meta?.currency ? 'USD'
   }
 
