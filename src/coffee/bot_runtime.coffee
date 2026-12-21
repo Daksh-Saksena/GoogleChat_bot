@@ -34,6 +34,7 @@ path = require 'node:path'
   settleStockBet
 } = require './social_credit'
 { ARCADE_LIST_TEXT, createArcadeSession } = require './arcade_games'
+{ createVersusMatch } = require './versus_games'
 { firstReplyMessage } = require './reply_formatting'
 { routeMessage } = require './message_router'
 
@@ -339,7 +340,24 @@ class BotRuntime
         event = applySocialCreditSteal message.sender, action.target, @random
         await @postReply formatSocialCreditStealReply(event), message
       when 'games_help'
-        await @postReply "#{MINIGAME_RULES_TEXT}\n\n#{ARCADE_LIST_TEXT}", message
+        await @postReply "#{MINIGAME_RULES_TEXT}\n\n#{ARCADE_LIST_TEXT}\n\n⚔️ *1v1 LIVE INTERACTIVE ARENA*: Tag a friend with `@Friend play <game> <wager>` (e.g. `@Arpith play plinko 500`, `@Ayush play poker 500`, `@Arpith play penalty 100`) to play head-to-head / side-by-side live!", message
+      when 'play_versus'
+        senderName = message.sender?.displayName ? 'Someone'
+        userId = resolveSenderId(message.sender) ? "name:#{senderName.toLowerCase()}"
+        try
+          match = createVersusMatch
+            challengerId: userId
+            challengerName: senderName
+            opponentId: action.target.userId
+            opponentName: action.target.displayName
+            game: action.game
+            wager: action.wager
+          baseUrl = process.env.PUBLIC_URL ? 'https://tarkin-gupta-summarybot.onrender.com'
+          cMention = if userId.startsWith('users/') then "<#{userId}>" else senderName
+          oMention = if action.target.userId.startsWith('users/') then "<#{action.target.userId}>" else action.target.displayName
+          await @postReply "#{match.emoji} ⚔️ #{cMention} challenged #{oMention} to 1v1 **#{match.gameName}** for #{match.wager} Social Credit! Both join the live arena here: #{baseUrl}/versus/#{match.id}", message
+        catch error
+          await @postReply error.message, message
       when 'play_arcade'
         senderName = message.sender?.displayName ? 'Someone'
         userId = resolveSenderId(message.sender) ? "name:#{senderName.toLowerCase()}"

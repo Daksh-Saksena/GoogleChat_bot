@@ -347,13 +347,13 @@
       render();
     }
 
-    // 3. ANIMATED ROULETTE
+    // 3. ANIMATED ROULETTE (with Let It Ride!)
     function initRoulette() {
-      let pick = 'red', spinning = false;
+      let pick = 'red', spinning = false, streak = 0, potMult = 1;
       const canvas = document.createElement('canvas'); canvas.width = 240; canvas.height = 240;
       const ctx = canvas.getContext('2d');
       const pockets = Array.from({length: 37}, (_, i) => ({ num: i, color: i === 0 ? '#16a34a' : (i % 2 === 0 ? '#1e293b' : '#dc2626') }));
-      let angle = 0;
+      let angle = 0, lastNum = null;
       function drawWheel() {
         ctx.clearRect(0, 0, 240, 240);
         const cx = 120, cy = 120, r = 104, step = (Math.PI * 2) / 37;
@@ -365,10 +365,17 @@
           ctx.fill();
         });
         ctx.beginPath(); ctx.arc(cx, cy, 42, 0, Math.PI * 2); ctx.fillStyle = '#0f172a'; ctx.fill();
+        ctx.fillStyle = '#fff'; ctx.font = 'bold 22px system-ui'; ctx.textAlign = 'center';
+        ctx.fillText(lastNum !== null ? String(lastNum) : '🎡', cx, cy + 8);
         // Pointer at top
         ctx.beginPath(); ctx.moveTo(112, 8); ctx.lineTo(128, 8); ctx.lineTo(120, 24); ctx.fillStyle = '#facc15'; ctx.fill();
       }
       drawWheel();
+
+      const statusEl = document.createElement('div');
+      statusEl.className = 'meta';
+      statusEl.textContent = 'Pick a bet and spin! Win to unlock Let It Ride.';
+
       const picksRow = document.createElement('div'); picksRow.className = 'row';
       for (const opt of ['red', 'black', 'even', 'odd', 'green']) {
         const b = document.createElement('button');
@@ -377,30 +384,59 @@
         b.onclick = () => { if (spinning) return; pick = opt; [...picksRow.children].forEach(x => x.classList.remove('green')); b.classList.add('green'); };
         picksRow.appendChild(b);
       }
+
+      const actionsRow = document.createElement('div'); actionsRow.className = 'row';
       const spinBtn = document.createElement('button'); spinBtn.className = 'btn blue'; spinBtn.textContent = 'Spin Wheel!';
+      const cashBtn = document.createElement('button'); cashBtn.className = 'btn green'; cashBtn.style.display = 'none';
+      cashBtn.onclick = () => {
+        if (spinning || streak === 0) return;
+        spinBtn.disabled = true; cashBtn.disabled = true;
+        const profitMult = Math.min(1000, potMult - 1);
+        finishRound('win', profitMult, `Cashed out after ${streak}x Let It Ride streak (+${profitMult}x)!`);
+      };
+
       spinBtn.onclick = () => {
         if (spinning) return;
-        spinning = true; spinBtn.disabled = true;
+        spinning = true; spinBtn.disabled = true; cashBtn.disabled = true;
+        lastNum = null;
         const winningIdx = Math.floor(Math.random() * 37);
         const step = (Math.PI * 2) / 37;
-        const targetAngle = (Math.PI * 1.5) - (winningIdx + 0.5) * step + Math.PI * 10;
-        const start = performance.now(), dur = 2600;
+        const startAngle = angle;
+        const targetAngle = startAngle + ((Math.PI * 1.5) - (winningIdx + 0.5) * step - (startAngle % (Math.PI * 2))) + Math.PI * 10;
+        const start = performance.now(), dur = 2400;
         function anim(now) {
           const t = Math.min(1, (now - start) / dur);
           const ease = 1 - Math.pow(1 - t, 3);
-          angle = targetAngle * ease;
+          angle = startAngle + (targetAngle - startAngle) * ease;
           drawWheel();
           if (t < 1) requestAnimationFrame(anim);
           else {
+            spinning = false;
+            lastNum = winningIdx;
+            drawWheel();
             const color = winningIdx === 0 ? 'green' : (winningIdx % 2 === 0 ? 'black' : 'red');
             const won = (pick === color) || (pick === 'even' && winningIdx > 0 && winningIdx % 2 === 0) || (pick === 'odd' && winningIdx % 2 === 1);
-            const mult = (won && pick === 'green') ? 14 : (won ? 1 : -1);
-            finishRound(won ? 'win' : 'lose', mult, `Landed on ${winningIdx} ${color.toUpperCase()} (picked ${pick.toUpperCase()})`);
+            if (won) {
+              streak += 1;
+              potMult = Math.min(1001, potMult * (pick === 'green' ? 15 : 2));
+              const profitMult = potMult - 1;
+              const profitPts = Math.round(session.wager * profitMult);
+              statusEl.textContent = `🎉 Landed on ${winningIdx} ${color.toUpperCase()}! Streak: ${streak} • Profit: +${profitPts} (${profitMult}x) — Let It Ride or Cash Out?`;
+              spinBtn.textContent = `🔥 LET IT RIDE! (Risk ${potMult}x pot)`;
+              spinBtn.disabled = false;
+              cashBtn.textContent = `💰 Cash Out (+${profitPts})`;
+              cashBtn.style.display = 'inline-block';
+              cashBtn.disabled = false;
+            } else {
+              const rideTxt = streak > 0 ? ` after letting it ride ${streak}x` : '';
+              finishRound('lose', -1, `Landed on ${winningIdx} ${color.toUpperCase()} (picked ${pick.toUpperCase()})${rideTxt}`);
+            }
           }
         }
         requestAnimationFrame(anim);
       };
-      stage.append(canvas, picksRow, spinBtn);
+      actionsRow.append(spinBtn, cashBtn);
+      stage.append(canvas, statusEl, picksRow, actionsRow);
     }
 
     // 4. 5x5 INTERACTIVE MINES
@@ -619,26 +655,34 @@
       stage.append(box);
     }
 
-    // 10. MEMORY FLASH
+    // 10. MEMORY FLASH (30% Easy / 30% Medium / 40% REALLY HARD)
     function initMemory() {
+      const roll = Math.random();
+      const tier = roll < 0.30
+        ? { name: 'EASY', badge: '🟢 EASY', gridSize: 4, count: 5, flashMs: 1700, mult: 1.5 }
+        : roll < 0.60
+          ? { name: 'MEDIUM', badge: '🟡 MEDIUM', gridSize: 4, count: 7, flashMs: 1350, mult: 2.5 }
+          : { name: 'REALLY HARD', badge: '🔴 REALLY HARD', gridSize: 5, count: 10, flashMs: 1150, mult: 5 };
+      const totalTiles = tier.gridSize * tier.gridSize;
       const targets = new Set();
-      while (targets.size < 5) targets.add(Math.floor(Math.random() * 16));
+      while (targets.size < tier.count) targets.add(Math.floor(Math.random() * totalTiles));
       const found = new Set();
       let playable = false, over = false;
-      const info = document.createElement('div'); info.className = 'meta'; info.textContent = 'Memorize the 5 blue tiles...';
-      const grid = document.createElement('div'); grid.className = 'grid-4';
+      const info = document.createElement('div'); info.className = 'meta';
+      info.textContent = `${tier.badge} — Memorize all ${tier.count} blue tiles (${(tier.flashMs/1000).toFixed(2)}s)! Win = +${tier.mult}x`;
+      const grid = document.createElement('div'); grid.className = tier.gridSize === 5 ? 'grid-5' : 'grid-4';
       const tiles = [];
-      for (let i = 0; i < 16; i++) {
+      for (let i = 0; i < totalTiles; i++) {
         const t = document.createElement('button'); t.className = 'tile';
         if (targets.has(i)) t.classList.add('flash');
         t.onclick = () => {
           if (!playable || over || found.has(i)) return;
           if (targets.has(i)) {
             found.add(i); t.classList.add('safe'); t.textContent = '✓';
-            if (found.size === 5) { over = true; finishRound('win', 1.5, 'Perfect 5/5 memory (+1.5x)!'); }
+            if (found.size === tier.count) { over = true; finishRound('win', tier.mult, `Perfect ${tier.count}/${tier.count} on ${tier.name} (+${tier.mult}x)!`); }
           } else {
             over = true; t.classList.add('bomb'); t.textContent = '✕';
-            finishRound('lose', -1, `Wrong tile! Found ${found.size}/5.`);
+            finishRound('lose', -1, `Wrong tile on ${tier.name}! Found ${found.size}/${tier.count}.`);
           }
         };
         tiles.push(t); grid.appendChild(t);
@@ -646,8 +690,8 @@
       setTimeout(() => {
         tiles.forEach(t => t.classList.remove('flash'));
         playable = true;
-        info.textContent = 'Now click all 5 tiles from memory!';
-      }, 1700);
+        info.textContent = `${tier.badge} — Click all ${tier.count} tiles from memory!`;
+      }, tier.flashMs);
       stage.append(info, grid);
     }
 

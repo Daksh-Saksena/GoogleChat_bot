@@ -160,6 +160,13 @@
     .delta.good { color: #86efac; font-weight: 700; }
     .delta.bad { color: #fca5a5; font-weight: 700; }
     .empty { padding: 20px; color: var(--muted); font-size: 14px; text-align: center; }
+    .guide-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; padding: 16px 20px; }
+    .guide-box { background: rgba(255,255,255,0.03); border: 1px solid var(--border); border-radius: 12px; padding: 12px 14px; font-size: 13px; line-height: 1.55; color: var(--muted); }
+    .guide-box h3 { margin: 0 0 6px; font-size: 14px; color: var(--text); }
+    .games-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .games-table th, .games-table td { text-align: left; padding: 10px 14px; border-top: 1px solid var(--border); vertical-align: top; }
+    .games-table th { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; background: rgba(255,255,255,0.02); }
+    .games-table td strong { color: var(--text); }
   </style>
 </head>
 <body>
@@ -185,37 +192,93 @@
 
     <div class="card">
       <div class="card-title">
-        <span>📜 Rules &amp; Chat Commands (Play in Ehm Akshually)</span>
+        <span>Recent Changes</span>
       </div>
-      <div class="rules-body">
-        <div><strong style="color: var(--text);">General Rules:</strong> Everyone starts at <strong>0</strong>. <strong>No wager limit</strong> (min 1) with a <strong>3-second cooldown</strong> on minigames to stop spam. Negative balances (debt) are allowed.</div>
-        <div><strong style="color: var(--text);">Praise / Shame:</strong> <code>@Name IS A GOOD BOY</code> (+0 to 100) • <code>@Name IS A BAD BOY</code> (-0 to 100) • <code>@Name IS A REALLY BAD BOY</code> (-1000)</div>
-        <div><strong style="color: var(--text);">12 Chat Minigames:</strong>
-          <code>coinflip heads 10</code> (+1x) •
-          <code>dice high 10</code> (+1x) •
-          <code>lucky 4 10</code> (+5x) •
-          <code>slots 15</code> (Pair +0.5x, Triple +5x) •
-          <code>roulette red 20</code> (+1x, Green +14x) •
-          <code>highlow higher 10</code> (+1x) •
-          <code>rps rock 15</code> (+1x) •
-          <code>mines 2 10</code> (3 gems +0.4x, 1 bomb -1x) •
-          <code>wheel 20</code> (up to +2x) •
-          <code>blackjack 25</code> (+1x, 21 = +1.5x) •
-          <code>crash 2 15</code> (1.5x/2x/3x/5x) •
-          <code>doubleup 20</code> (35% for +2x)
-        </div>
-        <div><strong style="color: var(--text);">1v1 Against Friends (All 12 Games!):</strong> <code>@Friend roulette 50</code>, <code>@Friend slots 25</code>, <code>@Friend blackjack 40</code>, <code>@Friend coinflip 30</code>, <code>@Friend duel 25</code>, etc. → friend says <code>accept duel</code> / <code>decline duel</code>. For RPS: <code>@Friend rps 25</code> gives a private secret-move link!</div>
-        <div><strong style="color: var(--text);">12 Interactive Playable Games (Live Web UI):</strong> Type <code>play &lt;game&gt; &lt;wager&gt;</code> in chat (e.g. <code>play blackjack 50</code>, <code>play poker 50</code>, <code>play roulette 50</code>, <code>play mines 50</code>, <code>play crash 50</code>, <code>play plinko 50</code>, <code>play higherlower 50</code>, <code>play penalty 50</code>, <code>play reaction 50</code>, <code>play memory 50</code>, <code>play wordscramble 50</code>, <code>play mathblitz 50</code>) to get a live animated game link!</div>
-        <div><strong style="color: var(--text);">Stock Polymarket:</strong> <code>@Friend bet NVDA up 25 5m</code> (1m/5m/15m/1h) → friend says <code>accept bet</code> → after timer, anyone says <code>settle bet</code>. Uses live Yahoo Finance prices.</div>
+      <div id="history">
+        <div class="empty">No social credit changes yet.</div>
       </div>
     </div>
 
     <div class="card">
       <div class="card-title">
-        <span>Recent Changes</span>
+        <span>🎮 How to Activate Games in Ehm Akshually</span>
       </div>
-      <div id="history">
-        <div class="empty">No social credit changes yet.</div>
+      <div class="guide-grid">
+        <div class="guide-box">
+          <h3>⚔️ 1v1 Live Interactive Arena</h3>
+          Type <code>@Friend play &lt;game&gt; &lt;wager&gt;</code> in Ehm Akshually (e.g. <code>@Arpith play plinko 500</code> or <code>@Ayush play poker 500</code>).<br>
+          Sonny drops a live <code>/versus/...</code> link — both players open it, pick their name at the top, and play live head-to-head or side-by-side!
+        </div>
+        <div class="guide-box">
+          <h3>🕹️ Solo Interactive Web Games</h3>
+          Type <code>play &lt;game&gt; &lt;wager&gt;</code> (no @tag) in Ehm Akshually (e.g. <code>play roulette 100</code> or <code>play roulette all</code> to go all-in!).<br>
+          Sonny replies with a <code>/play/...</code> link. Finish your round (or Cash Out / Let It Ride!) and Sonny posts your payout back to chat.
+        </div>
+        <div class="guide-box">
+          <h3>⚡ Instant Chat Minigames &amp; Duels</h3>
+          <strong>Solo instant:</strong> <code>coinflip heads 50</code>, <code>slots 50</code>, <code>blackjack 50</code>, etc. (3s cooldown, no wager cap).<br>
+          <strong>1v1 instant:</strong> <code>@Friend duel 100</code> or <code>@Friend blackjack 100</code> → friend says <code>accept duel</code> / <code>decline duel</code>.<br>
+          <strong>Secret RPS:</strong> <code>@Friend rps 100</code> sends a hidden-move link!
+        </div>
+        <div class="guide-box">
+          <h3>📈 Stock Polymarket &amp; Social Credit</h3>
+          <strong>Stock Bet:</strong> <code>@Friend bet TSLA up 500 5m</code> (1m/5m/15m/1h, live pre/after-market Yahoo prices) → <code>accept bet</code> → <code>settle bet</code>.<br>
+          <strong>Social Credit:</strong> <code>@Name IS A GOOD BOY</code> (+0–100), <code>@Name IS A BAD BOY</code> (-0–100), <code>@Name IS A REALLY BAD BOY</code> (-1000), <code>Sonny steal @Name</code>, <code>who does sonny hate</code>.
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>🕹️ All 12 Interactive Web Games (Solo &amp; 1v1 Live Arena)</span>
+      </div>
+      <div style="overflow-x:auto">
+        <table class="games-table">
+          <thead>
+            <tr>
+              <th>Game</th>
+              <th>Solo Command</th>
+              <th>1v1 Live Arena Command</th>
+              <th>How It Plays</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td><strong>🃏 Blackjack</strong></td><td><code>play blackjack 100</code></td><td><code>@Friend play blackjack 100</code></td><td>Hit or Stand from a shared shoe; closest to 21 wins (1v1 flips hands on showdown)</td></tr>
+            <tr><td><strong>♠️ 5-Card Draw Poker</strong></td><td><code>play poker 100</code></td><td><code>@Friend play poker 100</code></td><td>Hold &amp; draw cards head-to-head from a shared 52-card deck; best poker hand wins</td></tr>
+            <tr><td><strong>🎡 Roulette (Let It Ride!)</strong></td><td><code>play roulette 100</code></td><td><code>@Friend play roulette 100</code></td><td>Spin on Red/Black/Even/Odd/0 Green. Win &amp; click <strong>🔥 LET IT RIDE</strong> to double your pot or Cash Out!</td></tr>
+            <tr><td><strong>💣 5x5 Mines</strong></td><td><code>play mines 100</code></td><td><code>@Friend play mines 100</code></td><td>Side-by-side 5x5 grids (5 bombs); uncover gems &amp; Cash Out before blowing up</td></tr>
+            <tr><td><strong>🚀 Rocket Crash</strong></td><td><code>play crash 100</code></td><td><code>@Friend play crash 100</code></td><td>Ride the same live rising rocket; cash out higher than your opponent before it explodes</td></tr>
+            <tr><td><strong>🔴 Plinko Drop</strong></td><td><code>play plinko 100</code></td><td><code>@Friend play plinko 100</code></td><td>Side-by-side live peg boards; watch both balls bounce into 0.5x–5x buckets</td></tr>
+            <tr><td><strong>🃏 Higher / Lower</strong></td><td><code>play higherlower 100</code></td><td><code>@Friend play higherlower 100</code></td><td>Chain up to 4 card guesses from the same deck &amp; Cash Out anytime</td></tr>
+            <tr><td><strong>⚽ Penalty Shootout</strong></td><td><code>play penalty 100</code></td><td><code>@Friend play penalty 100</code></td><td>1v1 Striker vs Keeper! Alternate shooting &amp; diving Left/Center/Right (best of 6 kicks)</td></tr>
+            <tr><td><strong>⚡ Reaction Duel</strong></td><td><code>play reaction 100</code></td><td><code>@Friend play reaction 100</code></td><td>Synchronized stoplight — click the instant it turns green (fastest ms wins, no false starts!)</td></tr>
+            <tr><td><strong>🧠 Memory Flash</strong></td><td><code>play memory 100</code></td><td><code>@Friend play memory 100</code></td><td>30% Easy (5 tiles, 4x4), 30% Medium (7 tiles, 4x4), 40% REALLY HARD (10 tiles, 5x5)!</td></tr>
+            <tr><td><strong>🔤 Word Scramble</strong></td><td><code>play wordscramble 100</code></td><td><code>@Friend play wordscramble 100</code></td><td>Same scrambled word — first player to unscramble it wins immediately</td></tr>
+            <tr><td><strong>🧮 Math Blitz</strong></td><td><code>play mathblitz 100</code></td><td><code>@Friend play mathblitz 100</code></td><td>3 speed arithmetic questions side-by-side — most right (tiebreak: fastest) wins</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>⚡ All 12 Instant Chat Minigames</span>
+      </div>
+      <div class="rules-body">
+        <div>
+          <code>coinflip heads 50</code> (+1x) •
+          <code>dice high 50</code> (+1x) •
+          <code>lucky 4 50</code> (+5x) •
+          <code>slots 50</code> (Pair +0.5x, Triple +5x) •
+          <code>roulette red 50</code> (+1x, Green +14x) •
+          <code>highlow higher 50</code> (+1x) •
+          <code>rps rock 50</code> (+1x) •
+          <code>mines 2 50</code> (3 gems +0.4x, bomb -1x) •
+          <code>wheel 50</code> (up to +2x) •
+          <code>blackjack 50</code> (+1x, 21 = +1.5x) •
+          <code>crash 2 50</code> (1.5x/2x/3x/5x) •
+          <code>doubleup 50</code> (35% for +2x)
+        </div>
       </div>
     </div>
   </div>

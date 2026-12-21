@@ -16,6 +16,7 @@ path = require 'node:path'
   submitRpsMove
 } = require './social_credit'
 { finishArcadeSession, getArcadeSession } = require './arcade_games'
+{ getVersusMatchView, submitVersusAction } = require './versus_games'
 
 PUBLIC_DIR = path.resolve __dirname, '..', '..', 'public'
 SOURCE_SPACE = process.env.SOURCE_SPACE ? 'spaces/AAQAwjqNQNY'
@@ -59,6 +60,37 @@ sendHtml = (response, filePath) ->
 handleSocialCreditRequest = (request, response, stateFile, api = null) ->
   url = new URL request.url, 'http://localhost'
   pathname = url.pathname
+
+  if request.method is 'GET' and /^\/versus\/[^/]+$/.test pathname
+    await sendHtml response, path.join(PUBLIC_DIR, 'versus.html')
+    return true
+
+  if request.method is 'GET' and m = pathname.match /^\/api\/versus\/([^/]+)$/
+    role = url.searchParams.get('role') ? 'spectator'
+    view = getVersusMatchView decodeURIComponent(m[1]), role, undefined, stateFile
+    unless view
+      sendJson response, 404, { error: '1v1 match not found or expired.' }
+      return true
+    sendJson response, 200, view
+    return true
+
+  if request.method is 'POST' and m = pathname.match /^\/api\/versus\/([^/]+)\/action$/
+    try
+      payload = await readJsonBody request
+      res = submitVersusAction decodeURIComponent(m[1]), payload?.role, payload, undefined, stateFile
+      if res.settledNow and api and res.match?.result
+        r = res.match.result
+        msgText =
+          if r.winnerRole is 'tie'
+            "#{res.match.emoji} ⚔️ **1v1 #{res.match.gameName}** TIE! #{r.summary} (0 Social Credit changed)"
+          else
+            wMention = if String(r.winnerId ? '').startsWith('users/') then "<#{r.winnerId}>" else r.winnerName
+            "#{res.match.emoji} ⚔️ **1v1 #{res.match.gameName}**: #{r.summary} — #{wMention} won +#{r.wager} Social Credit! (Total: #{r.winnerScore})"
+        await api.request('create_message', { parent: SOURCE_SPACE, body: { text: msgText } }).catch -> null
+      sendJson response, 200, { ok: true, view: res.view }
+    catch error
+      sendJson response, 400, { error: error.message }
+    return true
 
   if request.method is 'GET' and /^\/play\/[^/]+$/.test pathname
     await sendHtml response, path.join(PUBLIC_DIR, 'play.html')

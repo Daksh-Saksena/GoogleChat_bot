@@ -15,6 +15,7 @@ CANONICAL_MEMBERS = [
   { userId: 'users/113292712703934446865', displayName: 'Soham Majumder' }
   { userId: 'users/110441734986992103236', displayName: 'Pratyush Brahmachari' }
   { userId: 'users/106960177633224314596', displayName: 'Shally Gupta' }
+  { userId: 'users/118397439127186570510', displayName: 'Ayush Mehrotra' }
 ]
 
 CANONICAL_BY_ID = Object.fromEntries CANONICAL_MEMBERS.map((m) -> [m.userId, m.displayName])
@@ -333,9 +334,7 @@ playSocialCreditMinigame = ({ userId, displayName, game, choice = 'heads', wager
   unless entry
     throw new Error 'Select a valid citizen first.'
 
-  bet = Number.parseInt wager, 10
-  if not Number.isFinite(bet) or bet < 1
-    throw new Error 'Wager must be at least 1 social credit.'
+  bet = resolveWagerAmount wager, userId, stateFile
 
   lastPlayed = lastPlayByUser.get(userId) ? 0
   if nowMs - lastPlayed < MINIGAME_COOLDOWN_MS
@@ -534,9 +533,7 @@ createRpsChallenge = ({ challengerId, challengerName, opponentId, opponentName, 
   throw new Error 'Select both yourself and a friend.' unless challenger and opponent
   throw new Error 'You cannot challenge yourself!' if challengerId is opponentId
 
-  bet = Number.parseInt wager, 10
-  if not Number.isFinite(bet) or bet < 1
-    throw new Error 'Wager must be at least 1 social credit.'
+  bet = resolveWagerAmount wager, challengerId, stateFile
 
   challenge =
     id: "rps-#{nowMs}-#{Math.random().toString(36).slice(2, 7)}"
@@ -768,9 +765,7 @@ createFriendChallenge = ({ challengerId, challengerName, opponentId, opponentNam
   throw new Error 'Select both yourself and a friend.' unless challenger and opponent
   throw new Error 'You cannot bet against yourself!' if challengerId is opponentId
 
-  bet = Number.parseInt wager, 10
-  if not Number.isFinite(bet) or bet < 1
-    throw new Error 'Wager must be at least 1 social credit.'
+  bet = resolveWagerAmount wager, challengerId, stateFile
 
   canonicalGame = DUEL_GAME_ALIASES[String(game ? 'duel').toLowerCase()] ? 'duel'
   challenge =
@@ -898,9 +893,7 @@ createStockBet = ({ creatorId, creatorName, opponentId, opponentName, ticker, di
   throw new Error 'You cannot bet against yourself!' if creatorId is opponentId
 
   dir = if String(direction).toLowerCase() is 'down' then 'down' else 'up'
-  bet = Number.parseInt wager, 10
-  if not Number.isFinite(bet) or bet < 1
-    throw new Error 'Wager must be at least 1 social credit.'
+  bet = resolveWagerAmount wager, creatorId, stateFile
 
   mins = Number.parseInt durationMinutes, 10
   mins = 5 unless mins in [1, 5, 15, 60]
@@ -1015,6 +1008,24 @@ cancelStockBet = (betId, stateFile = DEFAULT_STATE_FILE) ->
   saveSocialCreditState state, stateFile if state.stockBets.length isnt before
   state.stockBets.length isnt before
 
+parseWagerToken = (raw) ->
+  if /^(?:all|all-?in)$/i.test String(raw ? '').trim()
+    'all'
+  else
+    Number(raw)
+
+resolveWagerAmount = (wager, userId, stateFile = DEFAULT_STATE_FILE) ->
+  if /^(?:all|all-?in)$/i.test String(wager ? '').trim()
+    state = loadSocialCreditState stateFile
+    bal = Number(state.scores[userId]?.score) or 0
+    if bal <= 0
+      throw new Error "You need positive Social Credit to go all-in! (Current balance: #{bal})"
+    return bal
+  bet = Number.parseInt wager, 10
+  if not Number.isFinite(bet) or bet < 1
+    throw new Error 'Wager must be at least 1 social credit.'
+  bet
+
 parseGamesHelpCommand = (message) ->
   text = String(message?.text ? '')
   /\b(?:sonny|sunny|tarkin)\s+(?:games|minigames|gambling\s*rules|casino)\b/i.test text
@@ -1024,30 +1035,30 @@ parseChatMinigameCommand = (message) ->
   # Strip optional @Sonny / Sonny prefix
   cleaned = text.replace(/^\s*(?:@?sonny|@?sunny|@?tarkin)\b[\s,:-]*/i, '').trim()
 
-  if m = cleaned.match /^coinflip\s+(heads|tails)\s+(\d+)$/i
-    return { game: 'coinflip', choice: m[1].toLowerCase(), wager: Number(m[2]) }
-  if m = cleaned.match /^dice\s+(high|low)\s+(\d+)$/i
-    return { game: 'dice', choice: m[1].toLowerCase(), wager: Number(m[2]) }
-  if m = cleaned.match /^(?:lucky|lucky_number)\s+([1-6])\s+(\d+)$/i
-    return { game: 'lucky_number', choice: m[1], wager: Number(m[2]) }
-  if m = cleaned.match /^slots\s+(\d+)$/i
-    return { game: 'slots', choice: 'spin', wager: Number(m[1]) }
-  if m = cleaned.match /^roulette\s+(red|black|green)\s+(\d+)$/i
-    return { game: 'roulette', choice: m[1].toLowerCase(), wager: Number(m[2]) }
-  if m = cleaned.match /^(?:highlow|high_low|hilo)\s+(higher|lower)\s+(\d+)$/i
-    return { game: 'high_low', choice: m[1].toLowerCase(), wager: Number(m[2]) }
-  if m = cleaned.match /^rps\s+(rock|paper|scissors)\s+(\d+)$/i
-    return { game: 'rps', choice: m[1].toLowerCase(), wager: Number(m[2]) }
-  if m = cleaned.match /^mines\s+([1-4])\s+(\d+)$/i
-    return { game: 'mines', choice: m[1], wager: Number(m[2]) }
-  if m = cleaned.match /^wheel\s+(\d+)$/i
-    return { game: 'wheel', choice: 'spin', wager: Number(m[1]) }
-  if m = cleaned.match /^blackjack\s+(\d+)$/i
-    return { game: 'blackjack', choice: 'deal', wager: Number(m[1]) }
-  if m = cleaned.match /^crash\s+(1\.5|2|3|5)\s+(\d+)$/i
-    return { game: 'crash', choice: m[1], wager: Number(m[2]) }
-  if m = cleaned.match /^(?:doubleup|double_up)\s+(\d+)$/i
-    return { game: 'double_up', choice: 'go', wager: Number(m[1]) }
+  if m = cleaned.match /^coinflip\s+(heads|tails)\s+(\d+|all(?:-?in)?)$/i
+    return { game: 'coinflip', choice: m[1].toLowerCase(), wager: parseWagerToken(m[2]) }
+  if m = cleaned.match /^dice\s+(high|low)\s+(\d+|all(?:-?in)?)$/i
+    return { game: 'dice', choice: m[1].toLowerCase(), wager: parseWagerToken(m[2]) }
+  if m = cleaned.match /^(?:lucky|lucky_number)\s+([1-6])\s+(\d+|all(?:-?in)?)$/i
+    return { game: 'lucky_number', choice: m[1], wager: parseWagerToken(m[2]) }
+  if m = cleaned.match /^slots\s+(\d+|all(?:-?in)?)$/i
+    return { game: 'slots', choice: 'spin', wager: parseWagerToken(m[1]) }
+  if m = cleaned.match /^roulette\s+(red|black|green)\s+(\d+|all(?:-?in)?)$/i
+    return { game: 'roulette', choice: m[1].toLowerCase(), wager: parseWagerToken(m[2]) }
+  if m = cleaned.match /^(?:highlow|high_low|hilo)\s+(higher|lower)\s+(\d+|all(?:-?in)?)$/i
+    return { game: 'high_low', choice: m[1].toLowerCase(), wager: parseWagerToken(m[2]) }
+  if m = cleaned.match /^rps\s+(rock|paper|scissors)\s+(\d+|all(?:-?in)?)$/i
+    return { game: 'rps', choice: m[1].toLowerCase(), wager: parseWagerToken(m[2]) }
+  if m = cleaned.match /^mines\s+([1-4])\s+(\d+|all(?:-?in)?)$/i
+    return { game: 'mines', choice: m[1], wager: parseWagerToken(m[2]) }
+  if m = cleaned.match /^wheel\s+(\d+|all(?:-?in)?)$/i
+    return { game: 'wheel', choice: 'spin', wager: parseWagerToken(m[1]) }
+  if m = cleaned.match /^blackjack\s+(\d+|all(?:-?in)?)$/i
+    return { game: 'blackjack', choice: 'deal', wager: parseWagerToken(m[1]) }
+  if m = cleaned.match /^crash\s+(1\.5|2|3|5)\s+(\d+|all(?:-?in)?)$/i
+    return { game: 'crash', choice: m[1], wager: parseWagerToken(m[2]) }
+  if m = cleaned.match /^(?:doubleup|double_up)\s+(\d+|all(?:-?in)?)$/i
+    return { game: 'double_up', choice: 'go', wager: parseWagerToken(m[1]) }
   null
 
 parseChatDuelCommand = (message, state = {}) ->
@@ -1058,22 +1069,22 @@ parseChatDuelCommand = (message, state = {}) ->
     return { action: 'accept' }
   if /^(?:decline|cancel)\s+duel$/i.test cleaned
     return { action: 'decline' }
-  if m = cleaned.match /\brps\s+(\d+)\b/i
+  if m = cleaned.match /\brps\s+(\d+|all(?:-?in)?)\b/i
     target = extractTaggedTarget message, state.botEmail, state.botName
     if target
-      return { action: 'create_rps', target, wager: Number(m[1]) }
-  if m = cleaned.match /\bduel\s+(coinflip|dice|lucky_number|lucky|slots|roulette|high_low|highlow|hilo|mines|wheel|blackjack|crash|double_up|doubleup|roll)\s+(\d+)\b/i
+      return { action: 'create_rps', target, wager: parseWagerToken(m[1]) }
+  if m = cleaned.match /\bduel\s+(coinflip|dice|lucky_number|lucky|slots|roulette|high_low|highlow|hilo|mines|wheel|blackjack|crash|double_up|doubleup|roll)\s+(\d+|all(?:-?in)?)\b/i
     target = extractTaggedTarget message, state.botEmail, state.botName
     if target
-      return { action: 'create', game: DUEL_GAME_ALIASES[m[1].toLowerCase()], target, wager: Number(m[2]) }
-  if m = cleaned.match /\b(coinflip|dice|lucky_number|lucky|slots|roulette|high_low|highlow|hilo|mines|wheel|blackjack|crash|double_up|doubleup)\s+(\d+)\b/i
+      return { action: 'create', game: DUEL_GAME_ALIASES[m[1].toLowerCase()], target, wager: parseWagerToken(m[2]) }
+  if m = cleaned.match /\b(coinflip|dice|lucky_number|lucky|slots|roulette|high_low|highlow|hilo|mines|wheel|blackjack|crash|double_up|doubleup)\s+(\d+|all(?:-?in)?)\b/i
     target = extractTaggedTarget message, state.botEmail, state.botName
     if target
-      return { action: 'create', game: DUEL_GAME_ALIASES[m[1].toLowerCase()], target, wager: Number(m[2]) }
-  if m = cleaned.match /\bduel\s+(\d+)\b/i
+      return { action: 'create', game: DUEL_GAME_ALIASES[m[1].toLowerCase()], target, wager: parseWagerToken(m[2]) }
+  if m = cleaned.match /\bduel\s+(\d+|all(?:-?in)?)\b/i
     target = extractTaggedTarget message, state.botEmail, state.botName
     return null unless target
-    return { action: 'create', game: 'duel', target, wager: Number(m[1]) }
+    return { action: 'create', game: 'duel', target, wager: parseWagerToken(m[1]) }
   null
 
 parseChatStockBetCommand = (message, state = {}) ->
@@ -1086,7 +1097,7 @@ parseChatStockBetCommand = (message, state = {}) ->
     return { action: 'settle' }
   if /^cancel\s+bet$/i.test cleaned
     return { action: 'cancel' }
-  if m = cleaned.match /\bbet\s+([A-Za-z0-9.\-^]{1,15})\s+(up|down)\s+(\d+)(?:\s+(\d+)(m|h))?\b/i
+  if m = cleaned.match /\bbet\s+([A-Za-z0-9.\-^]{1,15})\s+(up|down)\s+(\d+|all(?:-?in)?)(?:\s+(\d+)(m|h))?\b/i
     target = extractTaggedTarget message, state.botEmail, state.botName
     return null unless target
     durationMinutes = 5
@@ -1099,7 +1110,7 @@ parseChatStockBetCommand = (message, state = {}) ->
       target: target
       ticker: m[1].toUpperCase()
       direction: m[2].toLowerCase()
-      wager: Number(m[3])
+      wager: parseWagerToken(m[3])
       durationMinutes: durationMinutes
   null
 
@@ -1160,10 +1171,12 @@ module.exports = {
   parseGamesHelpCommand
   parseSocialCreditStealCommand
   parseSocialCreditCommand
+  parseWagerToken
   parseWhoHateCommand
   playSocialCreditMinigame
   resetSocialCreditState
   resolveSenderId
+  resolveWagerAmount
   settleStockBet
   submitRpsMove
 }

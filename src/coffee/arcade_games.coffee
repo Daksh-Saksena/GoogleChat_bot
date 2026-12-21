@@ -4,6 +4,8 @@ path = require 'node:path'
   loadSocialCreditState
   saveSocialCreditState
   CANONICAL_MEMBERS
+  parseWagerToken
+  resolveWagerAmount
 } = require './social_credit'
 
 DEFAULT_SESSIONS_FILE = path.resolve 'arcade_sessions.json'
@@ -12,14 +14,14 @@ MAX_SESSIONS = 100
 ARCADE_GAMES =
   blackjack: { name: 'Blackjack', emoji: '🃏', maxMult: 1.5, desc: 'Hit or Stand against Sonny (21 = +1.5x)' }
   poker: { name: '5-Card Draw Poker', emoji: '♠️', maxMult: 2, desc: 'Hold & draw cards vs Sonny (Flush+ = +2x)' }
-  roulette: { name: 'Animated Roulette', emoji: '🎡', maxMult: 14, desc: 'Spin the wheel on Red/Black/Even/Odd/0 Green' }
+  roulette: { name: 'Animated Roulette', emoji: '🎡', maxMult: 1000, desc: 'Spin the wheel on Red/Black/Even/Odd/0 Green & Let It Ride!' }
   mines: { name: '5x5 Mines', emoji: '💣', maxMult: 6, desc: 'Pick gems on a 5x5 grid & cash out before hitting a bomb' }
   crash: { name: 'Live Rocket Crash', emoji: '🚀', maxMult: 10, desc: 'Watch the multiplier climb & cash out before explosion' }
   plinko: { name: 'Plinko Drop', emoji: '🔴', maxMult: 5, desc: 'Drop a ball through pegs into 0x to 5x buckets' }
   higherlower: { name: 'Higher / Lower Streak', emoji: '🃏', maxMult: 5, desc: 'Chain up to 4 card guesses & cash out anytime' }
   penalty: { name: 'Penalty Shootout', emoji: '⚽', maxMult: 2, desc: '3 kicks vs Sonny the keeper (2+ goals wins, 3 = +2x)' }
   reaction: { name: 'Reaction Time Duel', emoji: '⚡', maxMult: 1.5, desc: 'Click when green (<260ms = +1.5x, <340ms = +1x)' }
-  memory: { name: 'Memory Flash', emoji: '🧠', maxMult: 1.5, desc: 'Memorize 5 flashing tiles on a 4x4 grid (+1.5x)' }
+  memory: { name: 'Memory Flash', emoji: '🧠', maxMult: 5, desc: '30% Easy (5 tiles) / 30% Medium (7 tiles) / 40% REALLY HARD (10 tiles on 5x5!)' }
   wordscramble: { name: 'Word Scramble', emoji: '🔤', maxMult: 1.5, desc: 'Unscramble the word in 12s (<5s = +1.5x)' }
   mathblitz: { name: 'Mental Math Blitz', emoji: '🧮', maxMult: 1.5, desc: 'Solve 3 quick math problems in 15s (+1.5x)' }
 
@@ -67,20 +69,19 @@ saveSessions = (sessions, sessionsFile = DEFAULT_SESSIONS_FILE) ->
 parsePlayCommand = (message) ->
   text = String(message?.text ? '').trim()
   cleaned = text.replace(/^\s*(?:@?sonny|@?sunny|@?tarkin)\b[\s,:-]*/i, '').trim()
-  match = cleaned.match /^play\s+([a-z0-9_]+)\s+(\d+)$/i
+  match = cleaned.match /^play\s+([a-z0-9_]+)\s+(\d+|all(?:-?in)?)$/i
   return null unless match
   game = GAME_ALIASES[match[1].toLowerCase()]
   return null unless game
   {
     game
-    wager: Number(match[2])
+    wager: parseWagerToken(match[2])
   }
 
-createArcadeSession = ({ userId, displayName, game, wager }, sessionsFile = DEFAULT_SESSIONS_FILE, nowMs = Date.now()) ->
+createArcadeSession = ({ userId, displayName, game, wager }, sessionsFile = DEFAULT_SESSIONS_FILE, nowMs = Date.now(), stateFile = undefined) ->
   meta = ARCADE_GAMES[game]
   throw new Error 'Unknown arcade game.' unless meta
-  bet = Number.parseInt wager, 10
-  throw new Error 'Wager must be at least 1 social credit.' if not Number.isFinite(bet) or bet < 1
+  bet = resolveWagerAmount wager, userId, stateFile
 
   sessions = loadSessions sessionsFile
   id = "#{game}-#{nowMs}-#{Math.random().toString(36).slice(2, 7)}"
@@ -182,6 +183,7 @@ ARCADE_LIST_TEXT = """🕹️ *INTERACTIVE PLAYABLE GAMES* (Type `play <game> <w
 module.exports = {
   ARCADE_GAMES
   ARCADE_LIST_TEXT
+  GAME_ALIASES
   createArcadeSession
   finishArcadeSession
   getArcadeSession

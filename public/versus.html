@@ -1,0 +1,859 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Sonny 1v1 Live Arena</title>
+  <style>
+    :root {
+      --bg: #0b0e17;
+      --card: #151b2c;
+      --card2: #1c243a;
+      --border: #2a3552;
+      --text: #eef2ff;
+      --muted: #94a3b8;
+      --accent: #6366f1;
+      --green: #22c55e;
+      --red: #ef4444;
+      --gold: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at top, #18213a 0%, var(--bg) 60%);
+      color: var(--text); min-height: 100vh; padding: 16px;
+    }
+    .wrap { max-width: 960px; margin: 0 auto; }
+    .header {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px;
+      padding: 16px 20px; margin-bottom: 16px;
+      display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    }
+    .title { font-size: 1.35rem; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+    .wager-pill {
+      background: rgba(245, 158, 11, 0.16); color: var(--gold);
+      border: 1px solid rgba(245, 158, 11, 0.4); border-radius: 999px;
+      padding: 5px 12px; font-weight: 700; font-size: 0.9rem;
+    }
+    .seats {
+      display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px;
+      background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 12px;
+      align-items: center; justify-content: space-between;
+    }
+    .seat-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+    button {
+      cursor: pointer; border: none; border-radius: 10px; padding: 10px 16px;
+      font-weight: 700; font-size: 0.95rem; transition: transform .08s, opacity .15s;
+      background: var(--card2); color: var(--text); border: 1px solid var(--border);
+    }
+    button:hover:not(:disabled) { filter: brightness(1.12); }
+    button:active:not(:disabled) { transform: scale(0.97); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); border-color: transparent; color: #fff; }
+    .btn-green { background: var(--green); border-color: transparent; color: #052e16; }
+    .btn-red { background: var(--red); border-color: transparent; color: #fff; }
+    .btn-gold { background: var(--gold); border-color: transparent; color: #1c1200; }
+    .btn-seat.active { background: var(--accent); border-color: #818cf8; color: #fff; }
+
+    .banner {
+      border-radius: 16px; padding: 18px 20px; margin-bottom: 16px; text-align: center;
+      background: linear-gradient(135deg, rgba(34,197,94,0.18), rgba(99,102,241,0.18));
+      border: 1px solid rgba(34,197,94,0.45);
+    }
+    .banner h2 { margin: 0 0 6px; font-size: 1.45rem; }
+    .banner p { margin: 0 0 10px; color: var(--muted); }
+    .banner a { color: var(--gold); font-weight: 700; text-decoration: none; }
+
+    .arena {
+      background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 18px;
+    }
+    .side-by-side {
+      display: grid; grid-template-columns: 1fr 1fr; gap: 16px;
+    }
+    @media (max-width: 720px) {
+      .side-by-side { grid-template-columns: 1fr; }
+    }
+    .panel {
+      background: var(--card2); border: 1px solid var(--border); border-radius: 14px; padding: 14px;
+      display: flex; flex-direction: column; align-items: center; gap: 10px;
+    }
+    .panel.me { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(99,102,241,0.35); }
+    .panel-head {
+      width: 100%; display: flex; justify-content: space-between; align-items: center;
+      font-weight: 800; font-size: 1.05rem;
+    }
+    .badge {
+      font-size: 0.78rem; padding: 3px 9px; border-radius: 999px; font-weight: 700;
+      background: rgba(148,163,184,0.18); color: var(--muted);
+    }
+    .badge.ok { background: rgba(34,197,94,0.2); color: #4ade80; }
+    .badge.bad { background: rgba(239,68,68,0.2); color: #f87171; }
+    .badge.gold { background: rgba(245,158,11,0.2); color: var(--gold); }
+
+    .cards { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; min-height: 92px; align-items: center; }
+    .playing-card {
+      width: 64px; height: 90px; border-radius: 10px; background: #fff; color: #111;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      font-weight: 900; font-size: 1.25rem; user-select: none; position: relative;
+      border: 3px solid transparent; transition: transform .12s, border-color .12s;
+    }
+    .playing-card.red { color: #dc2626; }
+    .playing-card.back {
+      background: repeating-linear-gradient(45deg, #312e81, #312e81 8px, #4338ca 8px, #4338ca 16px);
+      color: rgba(255,255,255,0.4); border-color: #6366f1;
+    }
+    .playing-card.selectable { cursor: pointer; }
+    .playing-card.held { border-color: var(--gold); transform: translateY(-7px); }
+    .hold-tag {
+      position: absolute; top: -10px; background: var(--gold); color: #000;
+      font-size: 0.65rem; padding: 1px 6px; border-radius: 6px; font-weight: 900;
+    }
+
+    .grid-5 { display: grid; grid-template-columns: repeat(5, 46px); gap: 6px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 56px); gap: 8px; }
+    .tile {
+      height: 46px; border-radius: 8px; background: #26314d; border: 1px solid #394870;
+      display: flex; align-items: center; justify-content: center; font-size: 1.25rem;
+      cursor: pointer; user-select: none; font-weight: 800;
+    }
+    .grid-4 .tile { height: 56px; }
+    .tile.gem { background: rgba(34,197,94,0.25); border-color: var(--green); }
+    .tile.bomb { background: rgba(239,68,68,0.28); border-color: var(--red); }
+    .tile.flash { background: #3b82f6; border-color: #93c5fd; box-shadow: 0 0 14px rgba(59,130,246,0.7); }
+    .tile.disabled { cursor: default; }
+
+    canvas { border-radius: 12px; background: #0e1424; border: 1px solid var(--border); max-width: 100%; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 8px; }
+    .big-num { font-size: 2.6rem; font-weight: 900; letter-spacing: 1px; }
+    .muted { color: var(--muted); font-size: 0.9rem; }
+    input[type="text"], input[type="number"] {
+      background: #0e1424; color: #fff; border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 14px; font-size: 1.1rem; font-weight: 700; text-align: center; width: 220px;
+    }
+    .goal-box {
+      width: 100%; max-width: 420px; height: 150px; border: 4px solid #fff; border-bottom: 2px solid #22c55e;
+      border-radius: 10px 10px 0 0; background: linear-gradient(180deg, #163020, #14532d);
+      display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: center; text-align: center;
+      position: relative; margin: 8px auto;
+    }
+    .goal-zone { font-size: 1.8rem; opacity: 0.85; }
+    .react-box {
+      width: 100%; height: 180px; border-radius: 16px; display: flex; flex-direction: column;
+      align-items: center; justify-content: center; font-size: 1.6rem; font-weight: 900;
+      cursor: pointer; user-select: none; margin: 10px 0;
+    }
+    .react-wait { background: #7f1d1d; border: 2px solid #ef4444; }
+    .react-go { background: #15803d; border: 2px solid #4ade80; }
+    .react-idle { background: var(--card2); border: 2px solid var(--border); }
+    .history-list { width: 100%; max-width: 500px; margin: 10px auto 0; font-size: 0.88rem; color: var(--muted); }
+    .history-item { display: flex; justify-content: space-between; padding: 5px 8px; border-bottom: 1px solid rgba(255,255,255,0.06); }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <div class="title"><span id="gEmoji">⚔️</span> <span id="gTitle">Loading 1v1 Arena...</span></div>
+    <div class="wager-pill" id="wagerPill">Wager: —</div>
+  </div>
+
+  <div class="seats">
+    <div class="muted" id="seatPrompt">Pick who you are to play:</div>
+    <div class="seat-btns">
+      <button class="btn-seat" id="btnP1">Player 1</button>
+      <button class="btn-seat" id="btnP2">Player 2</button>
+      <button class="btn-seat" id="btnSpec">Spectate</button>
+    </div>
+  </div>
+
+  <div id="resultBanner" class="banner" style="display:none"></div>
+  <div id="arena" class="arena"><div class="muted" style="text-align:center">Connecting to live match...</div></div>
+</div>
+
+<script>
+const matchId = decodeURIComponent(location.pathname.split('/').pop());
+let role = sessionStorage.getItem('vs_role_' + matchId) || 'spectator';
+let match = null;
+let serverOffset = 0; // serverNow - Date.now()
+let pollTimer = null;
+let pokerHolds = new Set();
+let plinkoAnim = { p1: null, p2: null };
+let rouletteAnim = { lastRound: 0, angle: 0 };
+let rafId = null;
+let lastRenderedKey = '';
+
+const PLINKO_BUCKETS = [5, 2, 1.5, 1, 0.5, 1, 1.5, 2, 5];
+const RED_NUMS = new Set([1,3,5,7,9,12,14,16,18,19,21,23,25,27,30,32,34,36]);
+
+function setRole(newRole) {
+  role = newRole;
+  sessionStorage.setItem('vs_role_' + matchId, role);
+  lastRenderedKey = '';
+  updateSeatButtons();
+  fetchState();
+}
+
+function updateSeatButtons() {
+  document.getElementById('btnP1').classList.toggle('active', role === 'p1');
+  document.getElementById('btnP2').classList.toggle('active', role === 'p2');
+  document.getElementById('btnSpec').classList.toggle('active', role === 'spectator');
+}
+
+document.getElementById('btnP1').onclick = () => setRole('p1');
+document.getElementById('btnP2').onclick = () => setRole('p2');
+document.getElementById('btnSpec').onclick = () => setRole('spectator');
+
+async function fetchState() {
+  try {
+    const res = await fetch(`/api/versus/${encodeURIComponent(matchId)}?role=${encodeURIComponent(role)}`);
+    const data = await res.json();
+    if (!res.ok) {
+      document.getElementById('arena').innerHTML = `<div style="text-align:center;color:#f87171">${data.error || 'Match not found'}</div>`;
+      return;
+    }
+    if (data.serverNow) serverOffset = data.serverNow - Date.now();
+    match = data;
+    renderHeader();
+    renderGame();
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+async function sendAction(payload) {
+  if (role !== 'p1' && role !== 'p2') {
+    alert('Pick your player name at the top first!');
+    return;
+  }
+  try {
+    const res = await fetch(`/api/versus/${encodeURIComponent(matchId)}/action`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(Object.assign({ role }, payload))
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      alert(data.error || 'Action failed');
+      return;
+    }
+    if (data.view) {
+      if (data.view.serverNow) serverOffset = data.view.serverNow - Date.now();
+      match = data.view;
+      renderHeader();
+      renderGame(true);
+    }
+  } catch (e) {
+    console.error(e);
+  }
+}
+
+function renderHeader() {
+  document.getElementById('gEmoji').textContent = match.emoji;
+  document.getElementById('gTitle').textContent = `1v1 ${match.gameName}: ${match.p1.displayName} vs ${match.p2.displayName}`;
+  document.getElementById('wagerPill').textContent = `Wager: ${match.wager} Social Credit`;
+  document.getElementById('btnP1').textContent = `I am ${match.p1.displayName}`;
+  document.getElementById('btnP2').textContent = `I am ${match.p2.displayName}`;
+  updateSeatButtons();
+
+  const banner = document.getElementById('resultBanner');
+  if (match.status === 'done' && match.result) {
+    const r = match.result;
+    banner.style.display = 'block';
+    const headline = r.winnerRole === 'tie'
+      ? `🤝 IT'S A TIE! (0 Social Credit changed)`
+      : `🏆 ${r.winnerName} WINS +${r.wager} SOCIAL CREDIT!`;
+    banner.innerHTML = `<h2>${headline}</h2><p>${r.summary}</p><a href="/social-credit">View Live Leaderboard →</a>`;
+  } else {
+    banner.style.display = 'none';
+  }
+}
+
+function cardHtml(c, idx, selectable, held) {
+  if (!c || c.hidden) return `<div class="playing-card back">?</div>`;
+  const isRed = c.s === '♥' || c.s === '♦';
+  return `<div class="playing-card ${isRed ? 'red' : ''} ${selectable ? 'selectable' : ''} ${held ? 'held' : ''}" data-idx="${idx}">
+    ${held ? '<span class="hold-tag">HOLD</span>' : ''}
+    <div>${c.r}</div><div>${c.s}</div>
+  </div>`;
+}
+
+function renderGame(force = false) {
+  const g = match.game;
+  // Avoid clobbering active typing inputs in wordscramble / mathblitz unless state changed meaningfully
+  const stateSig = JSON.stringify({ role, status: match.status, state: match.state });
+  if (!force && stateSig === lastRenderedKey && g !== 'crash' && g !== 'reaction' && g !== 'memory') return;
+  lastRenderedKey = stateSig;
+
+  const arena = document.getElementById('arena');
+  if (g === 'poker') renderPoker(arena);
+  else if (g === 'blackjack') renderBlackjack(arena);
+  else if (g === 'penalty') renderPenalty(arena);
+  else if (g === 'plinko') renderPlinko(arena);
+  else if (g === 'crash') renderCrash(arena);
+  else if (g === 'mines') renderMines(arena);
+  else if (g === 'roulette') renderRoulette(arena);
+  else if (g === 'higherlower') renderHigherLower(arena);
+  else if (g === 'reaction') renderReaction(arena);
+  else if (g === 'memory') renderMemory(arena);
+  else if (g === 'wordscramble') renderWordScramble(arena);
+  else if (g === 'mathblitz') renderMathBlitz(arena);
+}
+
+/* 1. POKER 1v1 */
+function renderPoker(arena) {
+  const s = match.state;
+  const renderSide = (r) => {
+    const p = s[r];
+    const info = match[r];
+    const isMe = role === r;
+    const canHold = isMe && !p.drawn && match.status === 'playing';
+    const statusTxt = p.eval ? p.eval.name : (p.drawn ? 'Locked in ✓' : 'Choosing holds...');
+    return `<div class="panel ${isMe ? 'me' : ''}">
+      <div class="panel-head"><span>${info.displayName} ${isMe ? '(You)' : ''}</span><span class="badge ${p.drawn ? 'ok' : ''}">${statusTxt}</span></div>
+      <div class="cards">${p.hand.map((c, i) => cardHtml(c, i, canHold, canHold && pokerHolds.has(i))).join('')}</div>
+      ${canHold ? `<div class="controls">
+        <button class="btn-primary" id="pokerDrawBtn">Draw Cards (${5 - pokerHolds.size} replaced)</button>
+      </div>` : ''}
+    </div>`;
+  };
+  arena.innerHTML = `<div class="side-by-side">${renderSide('p1')}${renderSide('p2')}</div>`;
+  arena.querySelectorAll('.playing-card.selectable').forEach(el => {
+    el.onclick = () => {
+      const idx = Number(el.dataset.idx);
+      if (pokerHolds.has(idx)) pokerHolds.delete(idx); else pokerHolds.add(idx);
+      renderPoker(arena);
+    };
+  });
+  const btn = document.getElementById('pokerDrawBtn');
+  if (btn) btn.onclick = () => sendAction({ action: 'draw', holdIndices: Array.from(pokerHolds) });
+}
+
+/* 2. BLACKJACK 1v1 */
+function renderBlackjack(arena) {
+  const s = match.state;
+  const renderSide = (r) => {
+    const p = s[r];
+    const info = match[r];
+    const isMe = role === r;
+    const showTotal = (isMe || match.status === 'done') && p.total !== null;
+    const badge = p.busted ? `<span class="badge bad">BUST (${p.total || '?'})</span>`
+      : p.done ? `<span class="badge ok">${showTotal ? 'Total: ' + p.total : 'Stood ✋'}</span>`
+      : `<span class="badge gold">${showTotal ? 'Total: ' + p.total : p.hand.length + ' cards • Playing'}</span>`;
+    return `<div class="panel ${isMe ? 'me' : ''}">
+      <div class="panel-head"><span>${info.displayName} ${isMe ? '(You)' : ''}</span>${badge}</div>
+      <div class="cards">${p.hand.map((c, i) => cardHtml(c, i, false, false)).join('')}</div>
+      ${isMe && !p.done && match.status === 'playing' ? `<div class="controls">
+        <button class="btn-green" id="bjHit">Hit</button>
+        <button class="btn-gold" id="bjStand">Stand</button>
+      </div>` : ''}
+    </div>`;
+  };
+  arena.innerHTML = `<div class="side-by-side">${renderSide('p1')}${renderSide('p2')}</div>`;
+  const h = document.getElementById('bjHit'); if (h) h.onclick = () => sendAction({ action: 'hit' });
+  const st = document.getElementById('bjStand'); if (st) st.onclick = () => sendAction({ action: 'stand' });
+}
+
+/* 3. PENALTY SHOOTOUT 1v1 (Striker vs Keeper) */
+function renderPenalty(arena) {
+  const s = match.state;
+  const cur = s.current;
+  const shooterName = match[cur.shooter].displayName;
+  const keeperName = match[cur.keeper].displayName;
+  const last = s.history[s.history.length - 1];
+  const isShooter = role === cur.shooter;
+  const isKeeper = role === cur.keeper;
+  const myLocked = (isShooter && cur.shooterDir) || (isKeeper && cur.keeperDir);
+
+  let actionArea = '';
+  if (match.status === 'playing') {
+    if (isShooter || isKeeper) {
+      if (myLocked) {
+        actionArea = `<div class="muted" style="text-align:center;margin:10px 0">Locked in! Waiting for opponent...</div>`;
+      } else {
+        const verb = isShooter ? '⚽ SHOOT' : '🧤 DIVE';
+        actionArea = `<div class="controls">
+          <button class="btn-primary" onclick="sendAction({action:'pick',dir:'left'})">${verb} LEFT</button>
+          <button class="btn-primary" onclick="sendAction({action:'pick',dir:'center'})">${verb} CENTER</button>
+          <button class="btn-primary" onclick="sendAction({action:'pick',dir:'right'})">${verb} RIGHT</button>
+        </div>`;
+      }
+    } else {
+      actionArea = `<div class="muted" style="text-align:center">Spectating Kick #${s.kickIndex + 1}...</div>`;
+    }
+  }
+
+  const lastBanner = last ? `<div style="text-align:center;font-weight:800;margin-bottom:6px;color:${last.scored ? '#4ade80' : '#f87171'}">
+    Last Kick: ${match[last.shooter].displayName} shot ${last.shooterDir.toUpperCase()} vs ${match[last.keeper].displayName} dove ${last.keeperDir.toUpperCase()} → ${last.scored ? 'GOAL! ⚽' : 'SAVED! 🧤'}
+  </div>` : '';
+
+  arena.innerHTML = `
+    <div style="display:flex;justify-content:space-around;align-items:center;margin-bottom:12px">
+      <div><strong>${match.p1.displayName}</strong> <span class="big-num" style="margin-left:8px">${s.scores.p1}</span></div>
+      <div class="badge gold">Kick ${Math.min(s.kickIndex + 1, s.maxKicks)} / ${s.maxKicks}</div>
+      <div><span class="big-num" style="margin-right:8px">${s.scores.p2}</span> <strong>${match.p2.displayName}</strong></div>
+    </div>
+    ${lastBanner}
+    <div style="text-align:center;margin-bottom:8px" class="muted">
+      ⚽ Striker: <strong>${shooterName}</strong> (${cur.shooterDir ? 'Locked ✓' : 'Picking...'}) &nbsp;|&nbsp;
+      🧤 Keeper: <strong>${keeperName}</strong> (${cur.keeperDir ? 'Locked ✓' : 'Picking...'})
+    </div>
+    <div class="goal-box">
+      <div class="goal-zone">${last && last.shooterDir === 'left' ? '⚽' : ''} ${last && last.keeperDir === 'left' ? '🧤' : ''}</div>
+      <div class="goal-zone">${last && last.shooterDir === 'center' ? '⚽' : ''} ${last && last.keeperDir === 'center' ? '🧤' : ''}</div>
+      <div class="goal-zone">${last && last.shooterDir === 'right' ? '⚽' : ''} ${last && last.keeperDir === 'right' ? '🧤' : ''}</div>
+    </div>
+    ${actionArea}
+    <div class="history-list">
+      ${s.history.slice().reverse().map(h => `<div class="history-item">
+        <span>Kick #${h.kick}: ${match[h.shooter].displayName} (${h.shooterDir}) vs ${match[h.keeper].displayName} (${h.keeperDir})</span>
+        <strong style="color:${h.scored ? '#4ade80' : '#f87171'}">${h.scored ? 'GOAL' : 'SAVED'}</strong>
+      </div>`).join('')}
+    </div>`;
+}
+
+/* 4. PLINKO 1v1 SIDE-BY-SIDE */
+function drawPlinkoCanvas(canvasId, pathArr, progress, finalBucket) {
+  const cv = document.getElementById(canvasId);
+  if (!cv) return;
+  const ctx = cv.getContext('2d');
+  const W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  const rows = 8;
+  const startY = 26, rowGap = 28, pegGap = 32;
+
+  // Draw pegs
+  ctx.fillStyle = '#94a3b8';
+  for (let r = 0; r < rows; r++) {
+    const count = r + 3;
+    const rowW = (count - 1) * pegGap;
+    const startX = (W - rowW) / 2;
+    for (let c = 0; c < count; c++) {
+      ctx.beginPath();
+      ctx.arc(startX + c * pegGap, startY + r * rowGap, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  // Draw buckets
+  const bw = W / PLINKO_BUCKETS.length;
+  PLINKO_BUCKETS.forEach((m, i) => {
+    const active = finalBucket === i && progress >= 1;
+    ctx.fillStyle = active ? '#f59e0b' : (m >= 2 ? '#1e3a8a' : '#1e293b');
+    ctx.fillRect(i * bw + 2, H - 30, bw - 4, 26);
+    ctx.fillStyle = active ? '#000' : '#fff';
+    ctx.font = 'bold 11px system-ui';
+    ctx.textAlign = 'center';
+    ctx.fillText(m + 'x', i * bw + bw / 2, H - 13);
+  });
+
+  // Draw ball if dropped
+  if (pathArr) {
+    const totalSteps = pathArr.length;
+    const exactStep = Math.min(totalSteps, progress * totalSteps);
+    const stepIdx = Math.floor(exactStep);
+    const frac = exactStep - stepIdx;
+    let rightCount = 0;
+    for (let i = 0; i < stepIdx; i++) rightCount += pathArr[i];
+    const xAt = (row, rc) => W / 2 + (rc - row / 2) * pegGap;
+    const x0 = xAt(stepIdx, rightCount);
+    const y0 = startY - 12 + stepIdx * rowGap;
+    let bx = x0, by = y0;
+    if (stepIdx < totalSteps) {
+      const x1 = xAt(stepIdx + 1, rightCount + pathArr[stepIdx]);
+      const y1 = startY - 12 + (stepIdx + 1) * rowGap;
+      bx = x0 + (x1 - x0) * frac;
+      by = y0 + (y1 - y0) * frac - Math.sin(frac * Math.PI) * 8;
+    } else {
+      by = H - 36;
+    }
+    ctx.fillStyle = '#f43f5e';
+    ctx.beginPath();
+    ctx.arc(bx, by, 7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+}
+
+function renderPlinko(arena) {
+  const s = match.state;
+  if (!document.getElementById('plinko_p1')) {
+    arena.innerHTML = `<div class="side-by-side">
+      <div class="panel ${role === 'p1' ? 'me' : ''}" id="plinkoWrap_p1">
+        <div class="panel-head"><span>${match.p1.displayName} ${role === 'p1' ? '(You)' : ''}</span><span class="badge" id="plinkoBadge_p1">Waiting</span></div>
+        <canvas id="plinko_p1" width="320" height="295"></canvas>
+        <div class="controls" id="plinkoCtrl_p1"></div>
+      </div>
+      <div class="panel ${role === 'p2' ? 'me' : ''}" id="plinkoWrap_p2">
+        <div class="panel-head"><span>${match.p2.displayName} ${role === 'p2' ? '(You)' : ''}</span><span class="badge" id="plinkoBadge_p2">Waiting</span></div>
+        <canvas id="plinko_p2" width="320" height="295"></canvas>
+        <div class="controls" id="plinkoCtrl_p2"></div>
+      </div>
+    </div>`;
+  }
+
+  ['p1', 'p2'].forEach(r => {
+    const p = s[r];
+    document.getElementById('plinkoWrap_' + r).classList.toggle('me', role === r);
+    const badge = document.getElementById('plinkoBadge_' + r);
+    const ctrl = document.getElementById('plinkoCtrl_' + r);
+    if (p.dropped) {
+      badge.textContent = `Landed: ${p.mult}x`;
+      badge.className = 'badge gold';
+      ctrl.innerHTML = '';
+      if (!plinkoAnim[r]) {
+        plinkoAnim[r] = { start: performance.now() };
+      }
+      const animate = () => {
+        const prog = Math.min(1, (performance.now() - plinkoAnim[r].start) / 1400);
+        drawPlinkoCanvas('plinko_' + r, p.path, prog, p.bucketIdx);
+        if (prog < 1) requestAnimationFrame(animate);
+      };
+      animate();
+    } else {
+      badge.textContent = 'Ready to drop';
+      badge.className = 'badge';
+      drawPlinkoCanvas('plinko_' + r, null, 0, -1);
+      ctrl.innerHTML = (role === r && match.status === 'playing')
+        ? `<button class="btn-primary" onclick="sendAction({action:'drop'})">🔴 Drop Ball</button>`
+        : `<span class="muted">${role === r ? '' : 'Waiting for drop...'}</span>`;
+    }
+  });
+}
+
+/* 5. CRASH 1v1 SHARED ROCKET */
+function renderCrash(arena) {
+  const s = match.state;
+  const nowServer = Date.now() + serverOffset;
+  let mult = 1.0;
+  let phase = 'waiting';
+  if (match.status === 'done') {
+    phase = 'done';
+    mult = s.crashPoint || 1.0;
+  } else if (s.launchAt) {
+    if (nowServer < s.launchAt) phase = 'countdown';
+    else {
+      phase = 'flying';
+      const elapsed = (nowServer - s.launchAt) / 1000;
+      mult = Math.exp(0.18 * elapsed);
+    }
+  }
+
+  const pStatus = (r) => {
+    const p = s[r];
+    if (p.cashedAt) return `<span class="badge ok">Cashed Out @ ${p.cashedAt}x</span>`;
+    if (p.busted) return `<span class="badge bad">CRASHED 💥</span>`;
+    if (s.launchAt) return `<span class="badge gold">Riding 🚀</span>`;
+    return s.ready[r] ? `<span class="badge ok">Ready ✓</span>` : `<span class="badge">Not Ready</span>`;
+  };
+
+  let ctrlHtml = '';
+  if (match.status === 'playing' && (role === 'p1' || role === 'p2')) {
+    if (!s.launchAt) {
+      ctrlHtml = s.ready[role]
+        ? `<span class="muted">Waiting for opponent to click Ready...</span>`
+        : `<button class="btn-green" onclick="sendAction({action:'ready'})">🚀 Ready to Launch</button>`;
+    } else if (phase === 'flying' && !s[role].cashedAt && !s[role].busted) {
+      ctrlHtml = `<button class="btn-gold" style="font-size:1.15rem;padding:12px 28px" onclick="sendAction({action:'cashout'})">💰 CASH OUT (${mult.toFixed(2)}x)</button>`;
+    }
+  }
+
+  arena.innerHTML = `
+    <div style="text-align:center">
+      <div class="big-num" style="color:${phase === 'done' ? '#ef4444' : phase === 'flying' ? '#4ade80' : '#f59e0b'}">
+        ${phase === 'waiting' ? '🚀 WAITING FOR PLAYERS' : phase === 'countdown' ? '⏳ LAUNCHING...' : (phase === 'done' ? `💥 CRASHED @ ${mult.toFixed(2)}x` : `🚀 ${mult.toFixed(2)}x`)}
+      </div>
+      <div class="controls" style="margin:14px 0">${ctrlHtml}</div>
+    </div>
+    <div class="side-by-side" style="margin-top:12px">
+      <div class="panel ${role === 'p1' ? 'me' : ''}"><div class="panel-head"><span>${match.p1.displayName}</span>${pStatus('p1')}</div></div>
+      <div class="panel ${role === 'p2' ? 'me' : ''}"><div class="panel-head"><span>${match.p2.displayName}</span>${pStatus('p2')}</div></div>
+    </div>`;
+
+  if (phase === 'flying' || phase === 'countdown') {
+    cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(() => renderCrash(arena));
+  }
+}
+
+/* 6. MINES 1v1 SIDE-BY-SIDE */
+function renderMines(arena) {
+  const s = match.state;
+  const renderBoard = (r) => {
+    const p = s[r];
+    const isMe = role === r;
+    const canPlay = isMe && !p.cashedOut && !p.busted && match.status === 'playing';
+    const badge = p.busted ? `<span class="badge bad">BOOM 💣</span>`
+      : p.cashedOut ? `<span class="badge ok">Cashed @ ${p.mult}x</span>`
+      : `<span class="badge gold">${p.mult ? p.mult + 'x' : '0 gems'}</span>`;
+    let tiles = '';
+    for (let i = 0; i < 25; i++) {
+      const rev = p.revealed.includes(i);
+      const isBomb = (p.bombs && p.bombs.includes(i));
+      let cls = 'tile', txt = '';
+      if (rev) {
+        if (p.busted && i === p.revealed[p.revealed.length - 1]) { cls += ' bomb'; txt = '💣'; }
+        else { cls += ' gem'; txt = '💎'; }
+      } else if (match.status === 'done' && isBomb) {
+        cls += ' bomb'; txt = '💣';
+      }
+      if (!canPlay || rev) cls += ' disabled';
+      tiles += `<div class="${cls}" ${canPlay && !rev ? `onclick="sendAction({action:'reveal',index:${i}})"` : ''}>${txt}</div>`;
+    }
+    return `<div class="panel ${isMe ? 'me' : ''}">
+      <div class="panel-head"><span>${match[r].displayName} ${isMe ? '(You)' : ''}</span>${badge}</div>
+      <div class="grid-5">${tiles}</div>
+      ${canPlay && p.revealed.length > 0 ? `<button class="btn-gold" onclick="sendAction({action:'cashout'})">💰 Cash Out (${p.mult}x)</button>` : ''}
+    </div>`;
+  };
+  arena.innerHTML = `<div class="side-by-side">${renderBoard('p1')}${renderBoard('p2')}</div>`;
+}
+
+/* 7. ROULETTE 1v1 SHARED WHEEL */
+function drawRouletteWheel(angle, winningNum) {
+  const cv = document.getElementById('rouletteCv');
+  if (!cv) return;
+  const ctx = cv.getContext('2d');
+  const cx = 130, cy = 130, rad = 115;
+  ctx.clearRect(0, 0, 260, 260);
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.rotate(angle);
+  for (let i = 0; i < 37; i++) {
+    const a0 = (i / 37) * Math.PI * 2;
+    const a1 = ((i + 1) / 37) * Math.PI * 2;
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, rad, a0, a1); ctx.closePath();
+    ctx.fillStyle = i === 0 ? '#16a34a' : (RED_NUMS.has(i) ? '#dc2626' : '#111827');
+    ctx.fill();
+  }
+  ctx.fillStyle = '#0f172a'; ctx.beginPath(); ctx.arc(0, 0, 56, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  // Pointer
+  ctx.fillStyle = '#f59e0b'; ctx.beginPath(); ctx.moveTo(cx, 6); ctx.lineTo(cx - 8, 22); ctx.lineTo(cx + 8, 22); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#fff'; ctx.font = 'bold 26px system-ui'; ctx.textAlign = 'center';
+  ctx.fillText(winningNum !== null && winningNum !== undefined ? winningNum : '🎡', cx, cy + 9);
+}
+
+function renderRoulette(arena) {
+  const s = match.state;
+  const betLabel = (r) => {
+    const c = s[r].choice;
+    if (!c) return '<span class="badge">Picking bet...</span>';
+    if (c === 'locked') return '<span class="badge ok">Bet Locked ✓</span>';
+    const rideTag = s.phase === 'post_spin' && s[r].ride ? ' • 🔥 Riding!' : '';
+    return `<span class="badge gold">${c.toUpperCase()}${rideTag}</span>`;
+  };
+  const myCanBet = (role === 'p1' || role === 'p2') && s.phase === 'betting' && !s[role].choice && match.status === 'playing';
+  const myPostSpin = (role === 'p1' || role === 'p2') && s.phase === 'post_spin' && match.status === 'playing';
+  const roundWinnerTxt = s.phase === 'post_spin'
+    ? (s.pendingWinner === 'tie' ? `Landed on ${s.winningNum} ${s.colorTxt} — TIE!` : `Landed on ${s.winningNum} ${s.colorTxt} — ${match[s.pendingWinner].displayName} won this spin!`)
+    : `Round ${s.round || 1} • Pick your bet!`;
+
+  arena.innerHTML = `
+    <div style="text-align:center">
+      <div class="muted" style="margin-bottom:8px;font-weight:700">${roundWinnerTxt}</div>
+      <canvas id="rouletteCv" width="260" height="260"></canvas>
+      ${myCanBet ? `<div class="controls">
+        <button class="btn-red" onclick="sendAction({action:'bet',choice:'red'})">Red (2x)</button>
+        <button onclick="sendAction({action:'bet',choice:'black'})">Black (2x)</button>
+        <button class="btn-primary" onclick="sendAction({action:'bet',choice:'even'})">Even (2x)</button>
+        <button class="btn-primary" onclick="sendAction({action:'bet',choice:'odd'})">Odd (2x)</button>
+        <button class="btn-green" onclick="sendAction({action:'bet',choice:'green'})">0 Green (14x)</button>
+      </div>` : ''}
+      ${myPostSpin ? `<div class="controls" style="margin-top:10px">
+        <button class="btn-gold" onclick="sendAction({action:'ride'})" ${s[role].ride ? 'disabled' : ''}>
+          ${s[role].ride ? '🔥 Waiting for opponent to Let It Ride...' : `🔥 LET IT RIDE! (2x Stakes → ${match.wager * 2})`}
+        </button>
+        <button class="btn-green" onclick="sendAction({action:'settle'})">💰 Cash Out / Settle Now</button>
+      </div>` : ''}
+    </div>
+    <div class="side-by-side" style="margin-top:14px">
+      <div class="panel ${role === 'p1' ? 'me' : ''}"><div class="panel-head"><span>${match.p1.displayName}</span>${betLabel('p1')}</div></div>
+      <div class="panel ${role === 'p2' ? 'me' : ''}"><div class="panel-head"><span>${match.p2.displayName}</span>${betLabel('p2')}</div></div>
+    </div>`;
+
+  if (s.spun && rouletteAnim.lastRound !== (s.round || 1)) {
+    rouletteAnim.lastRound = s.round || 1;
+    const start = performance.now();
+    const spin = () => {
+      const t = Math.min(1, (performance.now() - start) / 1800);
+      const ease = 1 - Math.pow(1 - t, 3);
+      drawRouletteWheel(ease * Math.PI * 10, t >= 1 ? s.winningNum : '...');
+      if (t < 1) requestAnimationFrame(spin);
+    };
+    spin();
+  } else {
+    drawRouletteWheel(s.spun ? Math.PI * 10 : 0, s.spun ? s.winningNum : null);
+  }
+}
+
+/* 8. HIGHER / LOWER 1v1 */
+function renderHigherLower(arena) {
+  const s = match.state;
+  const renderSide = (r) => {
+    const p = s[r];
+    const isMe = role === r;
+    const badge = p.busted ? `<span class="badge bad">BUST</span>`
+      : p.done ? `<span class="badge ok">Finished @ ${p.mult}x</span>`
+      : `<span class="badge gold">Step ${p.step}/4 • ${p.mult}x</span>`;
+    const curCard = isMe || match.status === 'done' ? s.cards[p.step] : { hidden: true };
+    return `<div class="panel ${isMe ? 'me' : ''}">
+      <div class="panel-head"><span>${match[r].displayName} ${isMe ? '(You)' : ''}</span>${badge}</div>
+      <div class="cards">${cardHtml(curCard, 0, false, false)}</div>
+      ${isMe && !p.done && match.status === 'playing' ? `<div class="controls">
+        <button class="btn-green" onclick="sendAction({action:'guess',dir:'higher'})">⬆️ Higher</button>
+        <button class="btn-red" onclick="sendAction({action:'guess',dir:'lower'})">⬇️ Lower</button>
+        ${p.step > 0 ? `<button class="btn-gold" onclick="sendAction({action:'cashout'})">Cash Out (${p.mult}x)</button>` : ''}
+      </div>` : ''}
+    </div>`;
+  };
+  arena.innerHTML = `<div class="side-by-side">${renderSide('p1')}${renderSide('p2')}</div>`;
+}
+
+/* 9. REACTION DUEL 1v1 */
+function renderReaction(arena) {
+  const s = match.state;
+  const nowServer = Date.now() + serverOffset;
+  let boxCls = 'react-idle', boxTxt = 'Both players click Ready!';
+  if (s.goAt) {
+    if (nowServer < s.goAt) { boxCls = 'react-wait'; boxTxt = 'WAIT FOR GREEN...'; }
+    else { boxCls = 'react-go'; boxTxt = '⚡ CLICK NOW! ⚡'; }
+  }
+  const pBadge = (r) => {
+    const p = s[r];
+    if (p.falseStart) return '<span class="badge bad">FALSE START</span>';
+    if (p.ms !== null) return `<span class="badge ok">${p.ms} ms</span>`;
+    if (s.goAt) return '<span class="badge gold">Waiting...</span>';
+    return s.ready[r] ? '<span class="badge ok">Ready ✓</span>' : '<span class="badge">Not Ready</span>';
+  };
+  const canReady = (role === 'p1' || role === 'p2') && !s.goAt && !s.ready[role] && match.status === 'playing';
+  const canClick = (role === 'p1' || role === 'p2') && s.goAt && !s[role].done && match.status === 'playing';
+  arena.innerHTML = `
+    <div id="reactBox" class="react-box ${boxCls}">${boxTxt}</div>
+    ${canReady ? `<div class="controls"><button class="btn-green" onclick="sendAction({action:'ready'})">⚡ I'm Ready</button></div>` : ''}
+    <div class="side-by-side" style="margin-top:12px">
+      <div class="panel ${role === 'p1' ? 'me' : ''}"><div class="panel-head"><span>${match.p1.displayName}</span>${pBadge('p1')}</div></div>
+      <div class="panel ${role === 'p2' ? 'me' : ''}"><div class="panel-head"><span>${match.p2.displayName}</span>${pBadge('p2')}</div></div>
+    </div>`;
+  if (canClick) {
+    document.getElementById('reactBox').onclick = () => {
+      const ms = (Date.now() + serverOffset) - s.goAt;
+      sendAction({ action: 'click', ms });
+    };
+  }
+  if (s.goAt && nowServer < s.goAt && match.status === 'playing') {
+    cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(() => renderReaction(arena));
+  }
+}
+
+/* 10. MEMORY FLASH 1v1 (30% Easy / 30% Medium / 40% REALLY HARD) */
+function renderMemory(arena) {
+  const s = match.state;
+  const nowServer = Date.now() + serverOffset;
+  const flashMs = s.flashMs || 1700;
+  const gridSize = s.gridSize || 4;
+  const totalTiles = s.totalTiles || 16;
+  const targetCount = s.targetCount || 5;
+  const diff = s.difficulty || 'EASY';
+  const diffColor = diff === 'REALLY HARD' ? '#ef4444' : (diff === 'MEDIUM' ? '#f59e0b' : '#4ade80');
+  const flashing = s.startedAt && (nowServer - s.startedAt < flashMs) && Array.isArray(s.targets);
+  const canReady = (role === 'p1' || role === 'p2') && !s.startedAt && !s.ready[role] && match.status === 'playing';
+
+  const renderGrid = (r) => {
+    const p = s[r];
+    const isMe = role === r;
+    const canPick = isMe && s.startedAt && !flashing && !p.done && match.status === 'playing';
+    let tiles = '';
+    for (let i = 0; i < totalTiles; i++) {
+      const isFlash = flashing && s.targets.includes(i);
+      const picked = p.picked.includes(i);
+      let cls = 'tile';
+      if (isFlash) cls += ' flash';
+      else if (picked) cls += (p.wrong && i === p.picked[p.picked.length - 1] ? ' bomb' : ' gem');
+      if (!canPick || picked) cls += ' disabled';
+      tiles += `<div class="${cls}" ${canPick && !picked ? `onclick="sendAction({action:'pick',index:${i}})"` : ''}>${picked ? (p.wrong && i === p.picked[p.picked.length - 1] ? '✕' : '✓') : ''}</div>`;
+    }
+    const badge = p.done ? `<span class="badge ${p.wrong ? 'bad' : 'ok'}">${p.score}/${targetCount}</span>` : `<span class="badge gold">${p.score}/${targetCount}</span>`;
+    return `<div class="panel ${isMe ? 'me' : ''}">
+      <div class="panel-head"><span>${match[r].displayName} ${isMe ? '(You)' : ''}</span>${badge}</div>
+      <div class="${gridSize === 5 ? 'grid-5' : 'grid-4'}">${tiles}</div>
+    </div>`;
+  };
+
+  arena.innerHTML = `
+    <div style="text-align:center;font-weight:800;margin-bottom:8px;color:${diffColor}">Difficulty: ${diff} (${targetCount} tiles on ${gridSize}x${gridSize})</div>
+    ${canReady ? `<div class="controls" style="margin-bottom:12px"><button class="btn-green" onclick="sendAction({action:'ready'})">🧠 Ready to Memorize</button></div>` : ''}
+    ${flashing ? `<div style="text-align:center;color:#60a5fa;font-weight:800;margin-bottom:10px">👀 MEMORIZE THE ${targetCount} BLUE TILES!</div>` : ''}
+    <div class="side-by-side">${renderGrid('p1')}${renderGrid('p2')}</div>`;
+
+  if (flashing) {
+    cancelAnimationFrame(rafId);
+    rafId = requestAnimationFrame(() => renderMemory(arena));
+  }
+}
+
+/* 11. WORD SCRAMBLE 1v1 RACE */
+function renderWordScramble(arena) {
+  const s = match.state;
+  const prevVal = document.getElementById('wsInput') ? document.getElementById('wsInput').value : '';
+  const canReady = (role === 'p1' || role === 'p2') && !s.startedAt && !s.ready[role] && match.status === 'playing';
+  const playing = s.startedAt && match.status === 'playing' && (role === 'p1' || role === 'p2');
+  arena.innerHTML = `
+    <div style="text-align:center">
+      ${!s.startedAt ? `<div class="muted">Both players click Ready to race!</div>` : `<div class="big-num" style="letter-spacing:8px;color:#f59e0b">${s.scrambled}</div>`}
+      ${canReady ? `<div class="controls" style="margin-top:12px"><button class="btn-green" onclick="sendAction({action:'ready'})">🔤 Ready to Race</button></div>` : ''}
+      ${playing ? `<div class="controls" style="margin-top:14px">
+        <input id="wsInput" type="text" placeholder="Type word..." value="${prevVal.replace(/"/g,'&quot;')}" />
+        <button class="btn-primary" id="wsSubmit">Submit</button>
+      </div>` : ''}
+    </div>
+    <div class="side-by-side" style="margin-top:16px">
+      <div class="panel ${role === 'p1' ? 'me' : ''}"><div class="panel-head"><span>${match.p1.displayName}</span><span class="badge">${s.p1.attempts} guesses</span></div></div>
+      <div class="panel ${role === 'p2' ? 'me' : ''}"><div class="panel-head"><span>${match.p2.displayName}</span><span class="badge">${s.p2.attempts} guesses</span></div></div>
+    </div>`;
+  const inp = document.getElementById('wsInput');
+  const sub = document.getElementById('wsSubmit');
+  if (inp && sub) {
+    const go = () => { const v = inp.value.trim(); if (v) { inp.value = ''; sendAction({ action: 'guess', text: v }); } };
+    sub.onclick = go;
+    inp.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+    inp.focus();
+  }
+}
+
+/* 12. MATH BLITZ 1v1 RACE */
+function renderMathBlitz(arena) {
+  const s = match.state;
+  const prevVal = document.getElementById('mbInput') ? document.getElementById('mbInput').value : '';
+  const canReady = (role === 'p1' || role === 'p2') && !s.startedAt && !s.ready[role] && match.status === 'playing';
+  const myState = (role === 'p1' || role === 'p2') ? s[role] : null;
+  const curQ = (s.startedAt && myState && !myState.done && match.status === 'playing') ? s.questions[myState.index] : null;
+
+  arena.innerHTML = `
+    <div style="text-align:center">
+      ${!s.startedAt ? `<div class="muted">Both players click Ready for 3 speed math questions!</div>` : ''}
+      ${canReady ? `<div class="controls" style="margin-top:12px"><button class="btn-green" onclick="sendAction({action:'ready'})">🧮 Ready to Race</button></div>` : ''}
+      ${curQ ? `<div class="muted">Question ${myState.index + 1} / 3</div>
+        <div class="big-num" style="margin:8px 0">${curQ.q} = ?</div>
+        <div class="controls">
+          <input id="mbInput" type="number" placeholder="Answer" value="${prevVal.replace(/"/g,'&quot;')}" />
+          <button class="btn-primary" id="mbSubmit">Submit</button>
+        </div>` : (s.startedAt && myState && myState.done && match.status === 'playing' ? `<div class="muted">Finished! Waiting for opponent...</div>` : '')}
+    </div>
+    <div class="side-by-side" style="margin-top:16px">
+      <div class="panel ${role === 'p1' ? 'me' : ''}"><div class="panel-head"><span>${match.p1.displayName}</span><span class="badge ${s.p1.done ? 'ok' : 'gold'}">Q${Math.min(s.p1.index+1,3)}/3 • ${s.p1.correct} right</span></div></div>
+      <div class="panel ${role === 'p2' ? 'me' : ''}"><div class="panel-head"><span>${match.p2.displayName}</span><span class="badge ${s.p2.done ? 'ok' : 'gold'}">Q${Math.min(s.p2.index+1,3)}/3 • ${s.p2.correct} right</span></div></div>
+    </div>`;
+  const inp = document.getElementById('mbInput');
+  const sub = document.getElementById('mbSubmit');
+  if (inp && sub) {
+    const go = () => { const v = inp.value.trim(); if (v !== '') { inp.value = ''; sendAction({ action: 'answer', value: Number(v) }); } };
+    sub.onclick = go;
+    inp.onkeydown = (e) => { if (e.key === 'Enter') go(); };
+    inp.focus();
+  }
+}
+
+fetchState();
+pollTimer = setInterval(fetchState, 600);
+</script>
+</body>
+</html>

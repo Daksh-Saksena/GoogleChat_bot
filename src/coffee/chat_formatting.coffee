@@ -16,6 +16,8 @@ MEMBER_NAME_TO_USER_ID =
   pratyush: 'users/110441734986992103236'
   'shally gupta': 'users/106960177633224314596'
   shally: 'users/106960177633224314596'
+  'ayush mehrotra': 'users/118397439127186570510'
+  ayush: 'users/118397439127186570510'
 
 PING_NAMES = Object.keys(MEMBER_NAME_TO_USER_ID).sort (left, right) -> right.length - left.length
 PING_PATTERN = new RegExp("@(#{PING_NAMES.map((name) -> name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b", 'gi')
