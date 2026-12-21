@@ -15,11 +15,20 @@ path = require 'node:path'
 } = require './useful_mode'
 { generateBoomerSlopPost } = require './boomer_slop'
 {
+  MINIGAME_RULES_TEXT
+  acceptFriendChallenge
+  acceptStockBet
   applySocialCreditChange
-  applySocialCreditGamble
-  formatGambleReply
+  cancelFriendChallenge
+  cancelStockBet
+  createFriendChallenge
+  createStockBet
   formatSocialCreditReply
   getDailyHatedMember
+  getSocialCreditLeaderboard
+  playSocialCreditMinigame
+  resolveSenderId
+  settleStockBet
 } = require './social_credit'
 { firstReplyMessage } = require './reply_formatting'
 { routeMessage } = require './message_router'
@@ -322,9 +331,69 @@ class BotRuntime
         actorName = message.sender?.displayName ? 'Someone'
         event = applySocialCreditChange action.target, action.kind, actorName, @random
         await @postReply formatSocialCreditReply(event), message
-      when 'gamble'
-        event = applySocialCreditGamble message.sender, action.amount, @random
-        await @postReply formatGambleReply(event), message
+      when 'games_help'
+        await @postReply MINIGAME_RULES_TEXT, message
+      when 'minigame'
+        senderName = message.sender?.displayName ? 'Someone'
+        userId = resolveSenderId(message.sender) ? "name:#{senderName.toLowerCase()}"
+        try
+          event = playSocialCreditMinigame { userId, game: action.game, choice: action.choice, wager: action.wager }, @random
+          mention = if userId.startsWith('users/') then "<#{userId}>" else senderName
+          await @postReply "🎮 #{mention}: #{event.detail} (Total: #{event.newScore})", message
+        catch error
+          await @postReply error.message, message
+      when 'duel'
+        senderName = message.sender?.displayName ? 'Someone'
+        userId = resolveSenderId(message.sender) ? "name:#{senderName.toLowerCase()}"
+        try
+          if action.action is 'create'
+            challenge = createFriendChallenge { challengerId: userId, opponentId: action.target.userId, wager: action.wager }
+            await @postReply "⚔️ <#{userId}> challenged <#{action.target.userId}> for #{challenge.wager} Social Credit! Say `accept duel` or `decline duel`.", message
+          else if action.action is 'accept'
+            { challenges } = getSocialCreditLeaderboard()
+            mine = challenges.find((c) -> c.opponentId is userId) ? challenges[0]
+            throw new Error 'No open duel to accept.' unless mine
+            r = acceptFriendChallenge mine.id, @random
+            await @postReply "⚔️ #{r.winnerName} beat #{r.loserName} (#{r.challengerRoll} vs #{r.opponentRoll}) and won +#{r.wager} Social Credit! (Total: #{r.winnerScore})", message
+          else
+            { challenges } = getSocialCreditLeaderboard()
+            mine = challenges.find((c) -> c.opponentId is userId or c.challengerId is userId) ? challenges[0]
+            throw new Error 'No open duel to decline.' unless mine
+            cancelFriendChallenge mine.id
+            await @postReply '⚔️ Duel cancelled.', message
+        catch error
+          await @postReply error.message, message
+      when 'stock_bet'
+        senderName = message.sender?.displayName ? 'Someone'
+        userId = resolveSenderId(message.sender) ? "name:#{senderName.toLowerCase()}"
+        try
+          if action.action is 'create'
+            bet = await createStockBet { creatorId: userId, opponentId: action.target.userId, ticker: action.ticker, direction: action.direction, wager: action.wager, durationMinutes: action.durationMinutes }, @fetch
+            oppDir = if bet.direction is 'up' then 'DOWN' else 'UP'
+            await @postReply "📈 <#{userId}> bet <#{action.target.userId}> #{bet.wager} pts that #{bet.symbol} goes #{bet.direction.toUpperCase()} (from #{bet.startPrice} #{bet.currency}, #{bet.durationMinutes}m). <#{action.target.userId}> (#{oppDir}), say `accept bet` or `cancel bet`!", message
+          else if action.action is 'accept'
+            { stockBets } = getSocialCreditLeaderboard()
+            openBet = stockBets.find((b) -> b.status is 'open' and b.opponentId is userId) ? stockBets.find((b) -> b.status is 'open')
+            throw new Error 'No open stock bet to accept.' unless openBet
+            bet = await acceptStockBet openBet.id, @fetch
+            await @postReply "📈 Locked in! #{bet.symbol} @ #{bet.startPrice} #{bet.currency} for #{bet.durationMinutes}m. Say `settle bet` when time is up!", message
+          else if action.action is 'settle'
+            { stockBets } = getSocialCreditLeaderboard()
+            activeBet = stockBets.find((b) -> b.status is 'active')
+            throw new Error 'No active stock bet to settle.' unless activeBet
+            r = await settleStockBet activeBet.id, @fetch
+            if r.draw
+              await @postReply "📈 #{r.bet.symbol} stayed flat at #{r.endPrice} — Draw!", message
+            else
+              await @postReply "📈 #{r.bet.symbol}: #{r.bet.startPrice} -> #{r.endPrice}! #{r.winnerName} won +#{r.wager} Social Credit!", message
+          else
+            { stockBets } = getSocialCreditLeaderboard()
+            openBet = stockBets.find((b) -> b.status is 'open')
+            throw new Error 'No open stock bet to cancel.' unless openBet
+            cancelStockBet openBet.id
+            await @postReply '📈 Stock bet cancelled.', message
+        catch error
+          await @postReply error.message, message
       when 'who_hate'
         hated = getDailyHatedMember()
         await @postReply "Today I irrationally hate <#{hated.userId}>. 😒", message

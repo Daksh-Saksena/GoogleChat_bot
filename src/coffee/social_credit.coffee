@@ -679,6 +679,99 @@ cancelStockBet = (betId, stateFile = DEFAULT_STATE_FILE) ->
   saveSocialCreditState state, stateFile if state.stockBets.length isnt before
   state.stockBets.length isnt before
 
+parseGamesHelpCommand = (message) ->
+  text = String(message?.text ? '')
+  /\b(?:sonny|sunny|tarkin)\s+(?:games|minigames|gambling\s*rules|casino)\b/i.test text
+
+parseChatMinigameCommand = (message) ->
+  text = String(message?.text ? '').trim()
+  # Strip optional @Sonny / Sonny prefix
+  cleaned = text.replace(/^\s*(?:@?sonny|@?sunny|@?tarkin)\b[\s,:-]*/i, '').trim()
+
+  if m = cleaned.match /^coinflip\s+(heads|tails)\s+(\d+)$/i
+    return { game: 'coinflip', choice: m[1].toLowerCase(), wager: Number(m[2]) }
+  if m = cleaned.match /^dice\s+(high|low)\s+(\d+)$/i
+    return { game: 'dice', choice: m[1].toLowerCase(), wager: Number(m[2]) }
+  if m = cleaned.match /^(?:lucky|lucky_number)\s+([1-6])\s+(\d+)$/i
+    return { game: 'lucky_number', choice: m[1], wager: Number(m[2]) }
+  if m = cleaned.match /^slots\s+(\d+)$/i
+    return { game: 'slots', choice: 'spin', wager: Number(m[1]) }
+  if m = cleaned.match /^roulette\s+(red|black|green)\s+(\d+)$/i
+    return { game: 'roulette', choice: m[1].toLowerCase(), wager: Number(m[2]) }
+  if m = cleaned.match /^(?:highlow|high_low|hilo)\s+(higher|lower)\s+(\d+)$/i
+    return { game: 'high_low', choice: m[1].toLowerCase(), wager: Number(m[2]) }
+  if m = cleaned.match /^rps\s+(rock|paper|scissors)\s+(\d+)$/i
+    return { game: 'rps', choice: m[1].toLowerCase(), wager: Number(m[2]) }
+  if m = cleaned.match /^mines\s+([1-4])\s+(\d+)$/i
+    return { game: 'mines', choice: m[1], wager: Number(m[2]) }
+  if m = cleaned.match /^wheel\s+(\d+)$/i
+    return { game: 'wheel', choice: 'spin', wager: Number(m[1]) }
+  if m = cleaned.match /^blackjack\s+(\d+)$/i
+    return { game: 'blackjack', choice: 'deal', wager: Number(m[1]) }
+  if m = cleaned.match /^crash\s+(1\.5|2|3|5)\s+(\d+)$/i
+    return { game: 'crash', choice: m[1], wager: Number(m[2]) }
+  if m = cleaned.match /^(?:doubleup|double_up)\s+(\d+)$/i
+    return { game: 'double_up', choice: 'go', wager: Number(m[1]) }
+  null
+
+parseChatDuelCommand = (message, state = {}) ->
+  text = String(message?.text ? '').trim()
+  cleaned = text.replace(/^\s*(?:@?sonny|@?sunny|@?tarkin)\b[\s,:-]*/i, '').trim()
+
+  if /^accept\s+duel$/i.test cleaned
+    return { action: 'accept' }
+  if /^(?:decline|cancel)\s+duel$/i.test cleaned
+    return { action: 'decline' }
+  if m = cleaned.match /\bduel\s+(\d+)\b/i
+    target = extractTaggedTarget message, state.botEmail, state.botName
+    return null unless target
+    return { action: 'create', target, wager: Number(m[1]) }
+  null
+
+parseChatStockBetCommand = (message, state = {}) ->
+  text = String(message?.text ? '').trim()
+  cleaned = text.replace(/^\s*(?:@?sonny|@?sunny|@?tarkin)\b[\s,:-]*/i, '').trim()
+
+  if /^accept\s+bet$/i.test cleaned
+    return { action: 'accept' }
+  if /^settle\s+bet$/i.test cleaned
+    return { action: 'settle' }
+  if /^cancel\s+bet$/i.test cleaned
+    return { action: 'cancel' }
+  if m = cleaned.match /\bbet\s+([A-Za-z0-9.\-^]{1,15})\s+(up|down)\s+(\d+)(?:\s+(\d+)(m|h))?\b/i
+    target = extractTaggedTarget message, state.botEmail, state.botName
+    return null unless target
+    durationMinutes = 5
+    if m[4]
+      val = Number(m[4])
+      durationMinutes = if String(m[5]).toLowerCase() is 'h' then val * 60 else val
+      durationMinutes = 5 unless durationMinutes in [1, 5, 15, 60]
+    return
+      action: 'create'
+      target: target
+      ticker: m[1].toUpperCase()
+      direction: m[2].toLowerCase()
+      wager: Number(m[3])
+      durationMinutes: durationMinutes
+  null
+
+MINIGAME_RULES_TEXT = """🎰 *SOCIAL CREDIT MINIGAMES & RULES* (Max wager: 50, 3s cooldown)
+• `coinflip <heads|tails> <wager>` (+1x)
+• `dice <high|low> <wager>` (+1x)
+• `lucky <1-6> <wager>` (+5x)
+• `slots <wager>` (Pair +0.5x, Triple +5x)
+• `roulette <red|black|green> <wager>` (+1x, Green +14x)
+• `highlow <higher|lower> <wager>` (+1x)
+• `rps <rock|paper|scissors> <wager>` (+1x)
+• `mines <1-4> <wager>` (3 gems +0.4x, 1 bomb -1x)
+• `wheel <wager>` (up to +2x)
+• `blackjack <wager>` (+1x, 21 = +1.5x)
+• `crash <1.5|2|3|5> <wager>`
+• `doubleup <wager>` (35% for +2x)
+
+⚔️ *1v1 Friend Duel:* `@Friend duel <wager>` → `accept duel` / `decline duel`
+📈 *Stock Polymarket:* `@Friend bet <TICKER> <up|down> <wager> [1m|5m|15m|1h]` → `accept bet` → `settle bet`"""
+
 getSocialCreditLeaderboard = (stateFile = DEFAULT_STATE_FILE, date = new Date()) ->
   state = loadSocialCreditState stateFile
   leaderboard = Object.values(state.scores).sort (a, b) ->
@@ -694,6 +787,7 @@ getSocialCreditLeaderboard = (stateFile = DEFAULT_STATE_FILE, date = new Date())
 module.exports = {
   CANONICAL_MEMBERS
   MAX_MINIGAME_WAGER
+  MINIGAME_RULES_TEXT
   acceptFriendChallenge
   acceptStockBet
   applySocialCreditChange
@@ -709,7 +803,11 @@ module.exports = {
   getDailyHatedMember
   getSocialCreditLeaderboard
   loadSocialCreditState
+  parseChatDuelCommand
+  parseChatMinigameCommand
+  parseChatStockBetCommand
   parseGambleCommand
+  parseGamesHelpCommand
   parseSocialCreditCommand
   parseWhoHateCommand
   playSocialCreditMinigame

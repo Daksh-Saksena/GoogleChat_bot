@@ -15,6 +15,10 @@ path = require 'node:path'
   formatSocialCreditReply
   getDailyHatedMember
   getSocialCreditLeaderboard
+  parseChatDuelCommand
+  parseChatMinigameCommand
+  parseChatStockBetCommand
+  parseGamesHelpCommand
   parseSocialCreditCommand
   parseWhoHateCommand
   playSocialCreditMinigame
@@ -228,6 +232,33 @@ test 'routeMessage routes @Name IS A BAD BOY without mentioning Sonny and ignore
     sender: email: 'aarush@example.com'
   , [], { botEmail: 'bot@example.com', sleeping: false })
   strictEqual chatGamble, null
+
+  coinAction = routeMessage(
+    text: 'coinflip heads 20'
+    sender: email: 'aarush@example.com'
+  , [], { botEmail: 'bot@example.com', sleeping: false })
+  deepStrictEqual coinAction, { type: 'minigame', game: 'coinflip', choice: 'heads', wager: 20 }
+
+  duelAction = routeMessage(
+    text: '@Eshant duel 25'
+    sender: email: 'aarush@example.com'
+  , [], { botEmail: 'bot@example.com', sleeping: false })
+  strictEqual duelAction.type, 'duel'
+  strictEqual duelAction.action, 'create'
+  strictEqual duelAction.wager, 25
+
+  stockAction = routeMessage(
+    text: '@Eshant bet NVDA up 30 5m'
+    sender: email: 'aarush@example.com'
+  , [], { botEmail: 'bot@example.com', sleeping: false })
+  strictEqual stockAction.type, 'stock_bet'
+  strictEqual stockAction.action, 'create'
+  strictEqual stockAction.ticker, 'NVDA'
+  strictEqual stockAction.direction, 'up'
+  strictEqual stockAction.wager, 30
+  strictEqual stockAction.durationMinutes, 5
+
+  ok parseGamesHelpCommand(text: 'Sonny games')
 
 test 'handleSocialCreditRequest serves /social-credit and /api/social-credit', ->
   stateFile = makeTempStateFile()

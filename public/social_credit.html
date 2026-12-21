@@ -13,7 +13,6 @@
       --muted: #94a3b8;
       --good: #22c55e;
       --bad: #ef4444;
-      --gold: #f59e0b;
     }
 
     * { box-sizing: border-box; }
@@ -47,17 +46,8 @@
       gap: 12px;
     }
 
-    .header h1 {
-      margin: 0;
-      font-size: 22px;
-      letter-spacing: 0.2px;
-    }
-
-    .header p {
-      margin: 6px 0 0;
-      font-size: 13px;
-      color: var(--muted);
-    }
+    .header h1 { margin: 0; font-size: 22px; letter-spacing: 0.2px; }
+    .header p { margin: 6px 0 0; font-size: 13px; color: var(--muted); }
 
     code {
       background: rgba(255, 255, 255, 0.08);
@@ -79,8 +69,6 @@
     }
 
     .btn:hover { background: rgba(255, 255, 255, 0.15); }
-    .btn.primary { background: rgba(34, 197, 94, 0.2); border-color: rgba(34, 197, 94, 0.5); color: #86efac; }
-    .btn.primary:hover { background: rgba(34, 197, 94, 0.3); }
 
     .card {
       background: var(--panel);
@@ -102,79 +90,15 @@
       align-items: center;
     }
 
-    .casino-body {
+    .rules-body {
       padding: 16px 20px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
-    }
-
-    .controls-row {
-      display: flex;
-      flex-wrap: wrap;
       gap: 10px;
-      align-items: center;
-    }
-
-    select, input[type="number"] {
-      background: rgba(11, 15, 25, 0.85);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 8px 12px;
-      font-size: 14px;
-      outline: none;
-    }
-
-    select { flex: 1; min-width: 170px; }
-    input[type="number"] { width: 90px; }
-
-    .games-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 12px;
-    }
-
-    .game-box {
-      background: rgba(255, 255, 255, 0.03);
-      border: 1px solid var(--border);
-      border-radius: 14px;
-      padding: 14px;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .game-box h3 {
-      margin: 0;
-      font-size: 15px;
-    }
-
-    .game-box p {
-      margin: 0;
-      font-size: 12px;
+      font-size: 13px;
       color: var(--muted);
+      line-height: 1.6;
     }
-
-    .game-actions {
-      display: flex;
-      gap: 8px;
-      flex-wrap: wrap;
-    }
-
-    .result-banner {
-      padding: 10px 14px;
-      border-radius: 10px;
-      font-size: 14px;
-      font-weight: 700;
-      background: rgba(255, 255, 255, 0.05);
-      border: 1px solid var(--border);
-      display: none;
-    }
-
-    .result-banner.show { display: block; }
-    .result-banner.win { color: #86efac; border-color: rgba(34, 197, 94, 0.45); background: rgba(34, 197, 94, 0.12); }
-    .result-banner.lose { color: #fca5a5; border-color: rgba(239, 68, 68, 0.45); background: rgba(239, 68, 68, 0.12); }
 
     .row {
       display: flex;
@@ -243,198 +167,10 @@
     <div class="header">
       <div>
         <h1>Social Credit Leaderboard</h1>
-        <p>Chat: <code>@Name IS A GOOD BOY</code> / <code>@Name IS A BAD BOY</code> (0 to 100 pts)</p>
+        <p>Play minigames &amp; bets in <strong>Ehm Akshually</strong>! Type <code>Sonny games</code> in chat for all commands.</p>
         <p id="hatedBanner" style="color: #fca5a5; font-weight: 700; margin-top: 6px;">Loading today's hated citizen...</p>
       </div>
       <button class="btn" id="refreshBtn">Refresh</button>
-    </div>
-
-    <div class="card">
-      <div class="card-title">
-        <span>Social Credit Minigames</span>
-        <span>Max wager: 50 pts (3s cooldown)</span>
-      </div>
-      <div class="casino-body">
-        <div class="controls-row">
-          <select id="playerSelect">
-            <option value="">Loading citizens...</option>
-          </select>
-          <input type="number" id="wagerInput" min="1" max="50" value="10" />
-          <button class="btn" onclick="setWager(5)">5</button>
-          <button class="btn" onclick="setWager(10)">10</button>
-          <button class="btn" onclick="setWager(25)">25</button>
-          <button class="btn" onclick="setWager(50)">50</button>
-        </div>
-
-        <div class="games-grid">
-          <div class="game-box">
-            <h3>🪙 Coinflip</h3>
-            <p>50/50 double or nothing (+1x).</p>
-            <div class="game-actions">
-              <button class="btn primary" onclick="playGame('coinflip', 'heads')">Heads</button>
-              <button class="btn primary" onclick="playGame('coinflip', 'tails')">Tails</button>
-            </div>
-          </div>
-
-          <div class="game-box">
-            <h3>🎲 Dice High / Low</h3>
-            <p>High = 4-6, Low = 1-3 (+1x).</p>
-            <div class="game-actions">
-              <button class="btn primary" onclick="playGame('dice', 'high')">High (4-6)</button>
-              <button class="btn primary" onclick="playGame('dice', 'low')">Low (1-3)</button>
-            </div>
-          </div>
-
-          <div class="game-box">
-            <h3>🎯 Lucky Number</h3>
-            <p>Guess exact 1-6 for +5x!</p>
-            <div class="game-actions">
-              <button class="btn primary" onclick="playGame('lucky_number', '1')">1</button>
-              <button class="btn primary" onclick="playGame('lucky_number', '2')">2</button>
-              <button class="btn primary" onclick="playGame('lucky_number', '3')">3</button>
-              <button class="btn primary" onclick="playGame('lucky_number', '4')">4</button>
-              <button class="btn primary" onclick="playGame('lucky_number', '5')">5</button>
-              <button class="btn primary" onclick="playGame('lucky_number', '6')">6</button>
-            </div>
-          </div>
-
-          <div class="game-box">
-            <h3>🎰 Mini Slots</h3>
-            <p>Pair = +0.5x, Triple = +5x!</p>
-            <div class="game-actions">
-              <button class="btn primary" onclick="playGame('slots', 'spin')">Spin Reels</button>
-            </div>
-          </div>
-
-          <div class="game-box">
-            <h3>🔴 Roulette</h3>
-            <p>Red/Black = +1x, Green 0 = +14x!</p>
-            <div class="game-actions">
-              <button class="btn primary" onclick="playGame('roulette', 'red')">Red</button>
-              <button class="btn primary" onclick="playGame('roulette', 'black')">Black</button>
-              <button class="btn primary" onclick="playGame('roulette', 'green')">0 Green</button>
-            </div>
-          </div>
-
-          <div class="game-box">
-            <h3>🃏 Higher / Lower</h3>
-            <p>Guess if next card beats current (+1x).</p>
-            <div class="game-actions">
-              <button class="btn primary" onclick="playGame('high_low', 'higher')">Higher</button>
-              <button class="btn primary" onclick="playGame('high_low', 'lower')">Lower</button>
-            </div>
-          </div>
-
-          <div class="game-box">
-            <h3>✂️ Rock Paper Scissors</h3>
-            <p>Beat Sonny (+1x, tie = 0).</p>
-            <div class="game-actions">
-              <button class="btn primary" onclick="playGame('rps', 'rock')">Rock</button>
-              <button class="btn primary" onclick="playGame('rps', 'paper')">Paper</button>
-              <button class="btn primary" onclick="playGame('rps', 'scissors')">Scissors</button>
-            </div>
-          </div>
-
-          <div class="game-box">
-            <h3>💣 Mines (1-Click)</h3>
-            <p>3 Gems (+0.4x), 1 Bomb (-1x).</p>
-            <div class="game-actions">
-              <button class="btn primary" onclick="playGame('mines', '1')">Tile 1</button>
-              <button class="btn primary" onclick="playGame('mines', '2')">Tile 2</button>
-              <button class="btn primary" onclick="playGame('mines', '3')">Tile 3</button>
-              <button class="btn primary" onclick="playGame('mines', '4')">Tile 4</button>
-            </div>
-          </div>
-
-          <div class="game-box">
-            <h3>🎡 Wheel of Fortune</h3>
-            <p>Spin for 2x, 1x, 0.5x, Push, or Bust.</p>
-            <div class="game-actions">
-              <button class="btn primary" onclick="playGame('wheel', 'spin')">Spin Wheel</button>
-            </div>
-          </div>
-
-          <div class="game-box">
-            <h3>🃏 Blackjack Lite</h3>
-            <p>Beat Sonny's hand (21 = +1.5x).</p>
-            <div class="game-actions">
-              <button class="btn primary" onclick="playGame('blackjack', 'deal')">Deal Hand</button>
-            </div>
-          </div>
-
-          <div class="game-box">
-            <h3>🚀 Rocket Crash</h3>
-            <p>Pick cashout multiplier before crash!</p>
-            <div class="game-actions">
-              <button class="btn primary" onclick="playGame('crash', '1.5')">1.5x</button>
-              <button class="btn primary" onclick="playGame('crash', '2')">2x</button>
-              <button class="btn primary" onclick="playGame('crash', '3')">3x</button>
-              <button class="btn primary" onclick="playGame('crash', '5')">5x</button>
-            </div>
-          </div>
-
-          <div class="game-box">
-            <h3>⚡ Double Up (High Risk)</h3>
-            <p>35% chance for +2x, 65% lose -1x.</p>
-            <div class="game-actions">
-              <button class="btn primary" onclick="playGame('double_up', 'go')">Risk It</button>
-            </div>
-          </div>
-        </div>
-
-        <div id="gameResult" class="result-banner"></div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-title">
-        <span>⚔️ Bet Against a Friend (1v1 Duel)</span>
-        <span>Winner takes +wager, loser loses -wager</span>
-      </div>
-      <div class="casino-body">
-        <div class="controls-row">
-          <select id="opponentSelect">
-            <option value="">-- Pick friend to bet against --</option>
-          </select>
-          <input type="number" id="duelWagerInput" min="1" max="50" value="15" />
-          <button class="btn primary" id="createDuelBtn">Send Challenge</button>
-        </div>
-        <div id="duelResult" class="result-banner"></div>
-        <div id="challengesList">
-          <div class="empty">No open friend bets yet.</div>
-        </div>
-      </div>
-    </div>
-
-    <div class="card">
-      <div class="card-title">
-        <span>📈 Stock Polymarket (Bet Against a Friend)</span>
-        <span>Live Yahoo Finance prices</span>
-      </div>
-      <div class="casino-body">
-        <div class="controls-row">
-          <select id="stockOpponentSelect">
-            <option value="">-- Pick friend to bet against --</option>
-          </select>
-          <input type="text" id="tickerInput" placeholder="NVDA" value="NVDA" style="background: rgba(11,15,25,0.85); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; font-size: 14px; width: 95px; text-transform: uppercase;" />
-          <select id="directionSelect" style="flex: 0 0 auto; min-width: 110px;">
-            <option value="up">📈 UP</option>
-            <option value="down">📉 DOWN</option>
-          </select>
-          <select id="durationSelect" style="flex: 0 0 auto; min-width: 100px;">
-            <option value="1">1 min</option>
-            <option value="5" selected>5 min</option>
-            <option value="15">15 min</option>
-            <option value="60">1 hour</option>
-          </select>
-          <input type="number" id="stockWagerInput" min="1" max="50" value="15" />
-          <button class="btn primary" id="createStockBetBtn">Create Bet</button>
-        </div>
-        <div id="stockBetResult" class="result-banner"></div>
-        <div id="stockBetsList">
-          <div class="empty">No active stock bets yet.</div>
-        </div>
-      </div>
     </div>
 
     <div class="card">
@@ -449,13 +185,27 @@
 
     <div class="card">
       <div class="card-title">
-        <span>📜 Rules of Gambling & Payouts</span>
+        <span>📜 Rules &amp; Chat Commands (Play in Ehm Akshually)</span>
       </div>
-      <div class="casino-body" style="font-size: 13px; color: var(--muted); line-height: 1.6;">
-        <div><strong style="color: var(--text);">General Rules:</strong> Everyone starts at <strong>0</strong>. Max wager per round or friend bet is <strong>50 social credit</strong> (minimum 1). Minigames have a <strong>3-second cooldown</strong> to prevent spam. Negative balances are allowed (debt!).</div>
-        <div><strong style="color: var(--text);">12 Minigames:</strong> Coinflip (+1x) • Dice High/Low (+1x) • Lucky Number 1-6 (+5x) • Mini Slots (Pair +0.5x, Triple +5x) • Roulette (Red/Black +1x, Green 0 +14x) • Higher/Lower (+1x, tie 0) • Rock Paper Scissors (+1x, tie 0) • Mines (75% gem +0.4x, 25% bomb -1x) • Wheel of Fortune (up to +2x) • Blackjack Lite (+1x, 21 = +1.5x) • Rocket Crash (1.5x to 5x) • Double Up (35% for +2x).</div>
-        <div><strong style="color: var(--text);">1v1 Friend Duels:</strong> Challenge any friend for 1-50 pts. When they click Accept & Roll, both roll 1-100 and the winner takes +wager from the loser.</div>
-        <div><strong style="color: var(--text);">Stock Polymarket:</strong> Pick a live ticker (e.g. NVDA, AAPL, BTC-USD), bet UP or DOWN, and pick a timer. Once your friend accepts and the timer finishes, click Settle Now to pay the winner from live Yahoo Finance prices.</div>
+      <div class="rules-body">
+        <div><strong style="color: var(--text);">General Rules:</strong> Everyone starts at <strong>0</strong>. Max wager is <strong>50 social credit</strong> per round/bet (min 1) with a <strong>3-second cooldown</strong> to stop spam. Negative balances (debt) are allowed.</div>
+        <div><strong style="color: var(--text);">Praise / Shame:</strong> <code>@Name IS A GOOD BOY</code> (+0 to 100) • <code>@Name IS A BAD BOY</code> (-0 to 100) • <code>@Name IS A REALLY BAD BOY</code> (-1000)</div>
+        <div><strong style="color: var(--text);">12 Chat Minigames:</strong>
+          <code>coinflip heads 10</code> (+1x) •
+          <code>dice high 10</code> (+1x) •
+          <code>lucky 4 10</code> (+5x) •
+          <code>slots 15</code> (Pair +0.5x, Triple +5x) •
+          <code>roulette red 20</code> (+1x, Green +14x) •
+          <code>highlow higher 10</code> (+1x) •
+          <code>rps rock 15</code> (+1x) •
+          <code>mines 2 10</code> (3 gems +0.4x, 1 bomb -1x) •
+          <code>wheel 20</code> (up to +2x) •
+          <code>blackjack 25</code> (+1x, 21 = +1.5x) •
+          <code>crash 2 15</code> (1.5x/2x/3x/5x) •
+          <code>doubleup 20</code> (35% for +2x)
+        </div>
+        <div><strong style="color: var(--text);">1v1 Friend Duels:</strong> <code>@Friend duel 25</code> → friend says <code>accept duel</code> or <code>decline duel</code>. Both roll 1-100, winner takes the wager.</div>
+        <div><strong style="color: var(--text);">Stock Polymarket:</strong> <code>@Friend bet NVDA up 25 5m</code> (1m/5m/15m/1h) → friend says <code>accept bet</code> → after timer, anyone says <code>settle bet</code>. Uses live Yahoo Finance prices.</div>
       </div>
     </div>
 
@@ -473,24 +223,6 @@
     const leaderboardEl = document.getElementById('leaderboard');
     const historyEl = document.getElementById('history');
     const updatedAtEl = document.getElementById('updatedAt');
-    const playerSelect = document.getElementById('playerSelect');
-    const opponentSelect = document.getElementById('opponentSelect');
-    const stockOpponentSelect = document.getElementById('stockOpponentSelect');
-    const wagerInput = document.getElementById('wagerInput');
-    const duelWagerInput = document.getElementById('duelWagerInput');
-    const stockWagerInput = document.getElementById('stockWagerInput');
-    const tickerInput = document.getElementById('tickerInput');
-    const directionSelect = document.getElementById('directionSelect');
-    const durationSelect = document.getElementById('durationSelect');
-    const gameResultEl = document.getElementById('gameResult');
-    const duelResultEl = document.getElementById('duelResult');
-    const stockBetResultEl = document.getElementById('stockBetResult');
-    const challengesListEl = document.getElementById('challengesList');
-    const stockBetsListEl = document.getElementById('stockBetsList');
-
-    function setWager(val) {
-      wagerInput.value = val;
-    }
 
     function statusLabel(entry) {
       const score = entry.score;
@@ -507,174 +239,6 @@
         .replace(/>/g, '&gt;');
     }
 
-    async function playGame(game, choice) {
-      const userId = playerSelect.value;
-      const wager = Number(wagerInput.value);
-      if (!userId) {
-        showGameResult('Pick your name first!', false);
-        return;
-      }
-      try {
-        const resp = await fetch('/api/social-credit/minigame', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ userId, game, choice, wager })
-        });
-        const data = await resp.json();
-        if (!resp.ok) throw new Error(data.error || 'Could not play.');
-        const ev = data.event;
-        showGameResult(`${ev.detail} (New Total: ${ev.newScore})`, ev.delta >= 0);
-        await loadLeaderboard();
-      } catch (err) {
-        showGameResult(err.message, false);
-      }
-    }
-
-    function showGameResult(text, isWin) {
-      gameResultEl.textContent = text;
-      gameResultEl.className = 'result-banner show ' + (isWin ? 'win' : 'lose');
-    }
-
-    function showDuelResult(text, isWin) {
-      duelResultEl.textContent = text;
-      duelResultEl.className = 'result-banner show ' + (isWin ? 'win' : 'lose');
-    }
-
-    async function createDuel() {
-      const challengerId = playerSelect.value;
-      const opponentId = opponentSelect.value;
-      const wager = Number(duelWagerInput.value);
-      if (!challengerId || !opponentId) {
-        showDuelResult('Pick your name above AND pick a friend!', false);
-        return;
-      }
-      try {
-        const resp = await fetch('/api/social-credit/challenge', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ challengerId, opponentId, wager })
-        });
-        const data = await resp.json();
-        if (!resp.ok) throw new Error(data.error || 'Could not create challenge.');
-        showDuelResult(`Challenge sent: ${data.challenge.challengerName} vs ${data.challenge.opponentName} for ${data.challenge.wager} pts!`, true);
-        await loadLeaderboard();
-      } catch (err) {
-        showDuelResult(err.message, false);
-      }
-    }
-
-    async function acceptDuel(challengeId) {
-      try {
-        const resp = await fetch('/api/social-credit/challenge/accept', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ challengeId })
-        });
-        const data = await resp.json();
-        if (!resp.ok) throw new Error(data.error || 'Could not accept duel.');
-        const r = data.result;
-        showDuelResult(
-          `${r.winnerName} beat ${r.loserName} (${r.challengerRoll} vs ${r.opponentRoll}) and won +${r.wager} pts!`,
-          true
-        );
-        await loadLeaderboard();
-      } catch (err) {
-        showDuelResult(err.message, false);
-      }
-    }
-
-    async function cancelDuel(challengeId) {
-      try {
-        await fetch('/api/social-credit/challenge/cancel', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ challengeId })
-        });
-        await loadLeaderboard();
-      } catch (_) {}
-    }
-
-    function showStockResult(text, isWin) {
-      stockBetResultEl.textContent = text;
-      stockBetResultEl.className = 'result-banner show ' + (isWin ? 'win' : 'lose');
-    }
-
-    async function createStockBet() {
-      const creatorId = playerSelect.value;
-      const opponentId = stockOpponentSelect.value;
-      const ticker = tickerInput.value;
-      const direction = directionSelect.value;
-      const durationMinutes = Number(durationSelect.value);
-      const wager = Number(stockWagerInput.value);
-      if (!creatorId || !opponentId) {
-        showStockResult('Pick your name above AND pick a friend!', false);
-        return;
-      }
-      try {
-        const resp = await fetch('/api/social-credit/stock-bet', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ creatorId, opponentId, ticker, direction, durationMinutes, wager })
-        });
-        const data = await resp.json();
-        if (!resp.ok) throw new Error(data.error || 'Could not create stock bet.');
-        const b = data.stockBet;
-        showStockResult(`Created: ${b.symbol} ${b.direction.toUpperCase()} @ ${b.startPrice} ${b.currency} (${b.wager} pts)`, true);
-        await loadLeaderboard();
-      } catch (err) {
-        showStockResult(err.message, false);
-      }
-    }
-
-    async function acceptStockBet(betId) {
-      try {
-        const resp = await fetch('/api/social-credit/stock-bet/accept', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ betId })
-        });
-        const data = await resp.json();
-        if (!resp.ok) throw new Error(data.error || 'Could not accept bet.');
-        const b = data.stockBet;
-        showStockResult(`Locked in! ${b.symbol} @ ${b.startPrice} ${b.currency} for ${b.durationMinutes} min.`, true);
-        await loadLeaderboard();
-      } catch (err) {
-        showStockResult(err.message, false);
-      }
-    }
-
-    async function settleStockBet(betId) {
-      try {
-        const resp = await fetch('/api/social-credit/stock-bet/settle', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ betId })
-        });
-        const data = await resp.json();
-        if (!resp.ok) throw new Error(data.error || 'Could not settle bet.');
-        const r = data.result;
-        if (r.draw) {
-          showStockResult(`${r.bet.symbol} stayed flat at ${r.endPrice} — Draw!`, true);
-        } else {
-          showStockResult(`${r.bet.symbol}: ${r.bet.startPrice} -> ${r.endPrice}. ${r.winnerName} won +${r.wager} pts!`, true);
-        }
-        await loadLeaderboard();
-      } catch (err) {
-        showStockResult(err.message, false);
-      }
-    }
-
-    async function cancelStockBet(betId) {
-      try {
-        await fetch('/api/social-credit/stock-bet/cancel', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ betId })
-        });
-        await loadLeaderboard();
-      } catch (_) {}
-    }
-
     async function loadLeaderboard() {
       try {
         const resp = await fetch('/api/social-credit');
@@ -685,73 +249,6 @@
         const hatedBanner = document.getElementById('hatedBanner');
         if (hated && hated.displayName) {
           hatedBanner.textContent = `Today Sonny Hates: ${hated.displayName}`;
-        }
-
-        const prevPlayer = playerSelect.value || localStorage.getItem('sc_selected_player') || '';
-        if (rows.length > 0 && playerSelect.options.length <= 1) {
-          const sortedOptions = rows.slice().sort((a, b) => a.displayName.localeCompare(b.displayName)).map(entry =>
-            `<option value="${escapeHtml(entry.userId)}">${escapeHtml(entry.displayName)}</option>`
-          ).join('');
-          playerSelect.innerHTML = '<option value="">-- Select your name --</option>' + sortedOptions;
-          opponentSelect.innerHTML = '<option value="">-- Pick friend to bet against --</option>' + sortedOptions;
-          stockOpponentSelect.innerHTML = '<option value="">-- Pick friend to bet against --</option>' + sortedOptions;
-          if (prevPlayer) playerSelect.value = prevPlayer;
-        }
-
-        const challenges = data.challenges || [];
-        if (challenges.length === 0) {
-          challengesListEl.innerHTML = '<div class="empty">No open friend bets yet.</div>';
-        } else {
-          challengesListEl.innerHTML = challenges.map(c => `
-            <div class="history-item">
-              <div>
-                <strong>${escapeHtml(c.challengerName)}</strong> vs <strong>${escapeHtml(c.opponentName)}</strong>
-                for <strong>${c.wager} pts</strong>
-              </div>
-              <div class="game-actions">
-                <button class="btn primary" onclick="acceptDuel('${escapeHtml(c.id)}')">Accept & Roll</button>
-                <button class="btn" onclick="cancelDuel('${escapeHtml(c.id)}')">Decline</button>
-              </div>
-            </div>
-          `).join('');
-        }
-
-        const stockBets = data.stockBets || [];
-        if (stockBets.length === 0) {
-          stockBetsListEl.innerHTML = '<div class="empty">No active stock bets yet.</div>';
-        } else {
-          stockBetsListEl.innerHTML = stockBets.map(b => {
-            const oppDir = b.direction === 'up' ? 'DOWN' : 'UP';
-            if (b.status === 'open') {
-              return `
-                <div class="history-item">
-                  <div>
-                    <strong>${escapeHtml(b.symbol)}</strong> (${b.wager} pts, ${b.durationMinutes}m):
-                    <strong>${escapeHtml(b.creatorName)}</strong> (${b.direction.toUpperCase()}) vs <strong>${escapeHtml(b.opponentName)}</strong> (${oppDir})
-                    • Start: ${b.startPrice}
-                  </div>
-                  <div class="game-actions">
-                    <button class="btn primary" onclick="acceptStockBet('${escapeHtml(b.id)}')">Accept (${oppDir})</button>
-                    <button class="btn" onclick="cancelStockBet('${escapeHtml(b.id)}')">Cancel</button>
-                  </div>
-                </div>
-              `;
-            }
-            const remSec = Math.max(0, Math.ceil((Date.parse(b.endsAt) - Date.now()) / 1000));
-            const settleLabel = remSec > 0 ? `Settle (${remSec}s)` : 'Settle Now';
-            return `
-              <div class="history-item">
-                <div>
-                  <strong>${escapeHtml(b.symbol)}</strong> (${b.wager} pts):
-                  <strong>${escapeHtml(b.creatorName)}</strong> (${b.direction.toUpperCase()}) vs <strong>${escapeHtml(b.opponentName)}</strong> (${oppDir})
-                  • Locked @ ${b.startPrice}
-                </div>
-                <div class="game-actions">
-                  <button class="btn primary" onclick="settleStockBet('${escapeHtml(b.id)}')">${settleLabel}</button>
-                </div>
-              </div>
-            `;
-          }).join('');
         }
 
         if (rows.length === 0) {
@@ -801,11 +298,6 @@
       }
     }
 
-    playerSelect.addEventListener('change', () => {
-      try { localStorage.setItem('sc_selected_player', playerSelect.value); } catch (_) {}
-    });
-    document.getElementById('createDuelBtn').addEventListener('click', createDuel);
-    document.getElementById('createStockBetBtn').addEventListener('click', createStockBet);
     document.getElementById('refreshBtn').addEventListener('click', loadLeaderboard);
     loadLeaderboard();
     setInterval(loadLeaderboard, 10000);
