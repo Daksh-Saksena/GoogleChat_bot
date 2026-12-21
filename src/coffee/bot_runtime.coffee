@@ -315,7 +315,7 @@ class BotRuntime
       when 'social_credit'
         actorName = message.sender?.displayName ? 'Someone'
         actorUserId = resolveSenderId message.sender
-        event = applySocialCreditChange action.target, action.kind, actorName, @random, undefined, actorUserId
+        event = applySocialCreditChange action.target, action.kind, actorName, @random, undefined, actorUserId, action.force
         await @postReply formatSocialCreditReply(event), message
       when 'semi_useful'
         [context, sender] = @getContext message, messages

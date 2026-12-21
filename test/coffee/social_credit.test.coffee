@@ -45,6 +45,7 @@ test 'parseSocialCreditCommand detects tagged GOOD BOY and BAD BOY', ->
     target:
       userId: 'users/106475513799107614379'
       displayName: 'Eshant Sonhar'
+    force: false
 
   good = parseSocialCreditCommand
     text: '@Someone is a good boy'
@@ -62,8 +63,20 @@ test 'parseSocialCreditCommand detects tagged GOOD BOY and BAD BOY', ->
     target:
       userId: 'users/108674968642475738151'
       displayName: 'Daksh Saksena'
+    force: false
 
   strictEqual parseSocialCreditCommand(text: 'he is a bad boy'), null
+
+test 'parseSocialCreditCommand recognizes force only for bad boy commands', ->
+  forced = parseSocialCreditCommand text: '@Eshant is a bad boy -- force'
+  strictEqual forced.kind, 'bad'
+  strictEqual forced.force, true
+
+  regular = parseSocialCreditCommand text: '@Eshant is a bad boy'
+  strictEqual regular.force, false
+
+  good = parseSocialCreditCommand text: '@Eshant is a good boy -- force'
+  strictEqual good.force, false
 
 test 'applySocialCreditChange updates score by random 0 to 100 and formats reply', ->
   stateFile = makeTempStateFile()
@@ -84,7 +97,7 @@ test 'applySocialCreditChange updates score by random 0 to 100 and formats reply
   strictEqual eshant.score, 50
   strictEqual history.length, 2
 
-test 'really bad boy deducts 1000, sends to gulag, and blocks good/bad boy with nuh uh', ->
+test 'really bad boy deducts 1000 without restricting future social-credit changes', ->
   stateFile = makeTempStateFile()
   target = { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
   other = { userId: 'users/108674968642475738151', displayName: 'Daksh Saksena' }
@@ -95,26 +108,33 @@ test 'really bad boy deducts 1000, sends to gulag, and blocks good/bad boy with 
   gulagEvent = applySocialCreditChange target, 'really_bad', 'Daksh', (-> 0.5), stateFile
   strictEqual gulagEvent.delta, -1000
   strictEqual gulagEvent.newScore, -1000
-  strictEqual gulagEvent.inGulag, true
   ok formatSocialCreditReply(gulagEvent).includes('-1000 Social Credit!')
-  ok formatSocialCreditReply(gulagEvent).includes('GULAG')
+  ok not formatSocialCreditReply(gulagEvent).includes('GULAG')
 
-  # When someone tries to give the gulag victim good boy or bad boy
-  blockedTarget = applySocialCreditChange target, 'good', 'Daksh', (-> 0.5), stateFile
-  strictEqual blockedTarget.blocked, true
-  ok formatSocialCreditReply(blockedTarget).includes('nuh uh')
-  ok formatSocialCreditReply(blockedTarget).includes('GULAG')
+  # A low score does not block the target from receiving future changes.
+  targetChange = applySocialCreditChange target, 'good', 'Daksh', (-> 0.5), stateFile
+  strictEqual targetChange.blocked, false
+  strictEqual targetChange.newScore, -950
 
-  # When the gulag victim tries to run good boy or bad boy on someone else
-  blockedActor = applySocialCreditChange other, 'good', 'Eshant', (-> 0.5), stateFile, target.userId
-  strictEqual blockedActor.blocked, true
-  ok formatSocialCreditReply(blockedActor).includes('nuh uh')
-  ok formatSocialCreditReply(blockedActor).includes('GULAG')
+  # A low-scoring actor can still change someone else's score.
+  actorChange = applySocialCreditChange other, 'good', 'Eshant', (-> 0.5), stateFile, target.userId
+  strictEqual actorChange.blocked, false
+  strictEqual actorChange.newScore, 50
 
-  # Scores remain unchanged after blocked attempts
   { leaderboard } = getSocialCreditLeaderboard stateFile
-  strictEqual leaderboard.find((e) -> e.userId is target.userId).score, -1000
-  strictEqual leaderboard.find((e) -> e.userId is other.userId).score, 0
+  strictEqual leaderboard.find((e) -> e.userId is target.userId).score, -950
+  strictEqual leaderboard.find((e) -> e.userId is other.userId).score, 50
+
+test 'forced bad boy raises the random deduction to the eleventh power', ->
+  stateFile = makeTempStateFile()
+  target = { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
+
+  forcedEvent = applySocialCreditChange target, 'bad', 'Daksh', (-> 0.1), stateFile, null, true
+  strictEqual forcedEvent.delta, -100000000000
+  strictEqual forcedEvent.newScore, -100000000000
+
+  regularEvent = applySocialCreditChange target, 'bad', 'Daksh', (-> 0.1), stateFile
+  strictEqual regularEvent.delta, -10
 
 test 'routeMessage routes @Name IS A BAD BOY without mentioning Sonny', ->
   action = routeMessage(
@@ -127,6 +147,14 @@ test 'routeMessage routes @Name IS A BAD BOY without mentioning Sonny', ->
   strictEqual action.type, 'social_credit'
   strictEqual action.kind, 'bad'
   strictEqual action.target.userId, 'users/106475513799107614379'
+
+test 'routeMessage passes the force flag for bad boy commands', ->
+  action = routeMessage(
+    text: '@Eshant is a bad boy -- force'
+    sender: email: 'dakshsaksena2011@gmail.com'
+  , [], { botEmail: 'bot@example.com', sleeping: false })
+  strictEqual action.type, 'social_credit'
+  strictEqual action.force, true
 
 test 'handleSocialCreditRequest serves /social-credit and /api/social-credit', ->
   stateFile = makeTempStateFile()

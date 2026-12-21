@@ -42,7 +42,6 @@ loadSocialCreditState = (stateFile = DEFAULT_STATE_FILE) ->
             userId: userId
             displayName: entry.displayName ? CANONICAL_BY_ID[userId] ? 'Unknown'
             score: Number(entry.score ? 0) or 0
-            inGulag: Boolean(entry.inGulag)
         base.history = if Array.isArray(parsed.history) then parsed.history.slice(0, MAX_HISTORY_ITEMS) else []
   catch error
     console.error "Could not load social credit state: #{error.message}"
@@ -90,6 +89,7 @@ parseSocialCreditCommand = (message, state = {}) ->
   {
     kind: rawKind
     target
+    force: rawKind is 'bad' and /--\s*force\b/i.test(text)
   }
 
 resolveSenderId = (sender = {}) ->
@@ -98,39 +98,22 @@ resolveSenderId = (sender = {}) ->
   displayName = String(sender.displayName ? '').trim().toLowerCase()
   MEMBER_NAME_TO_USER_ID[displayName] ? null
 
-applySocialCreditChange = (target, kind, actorName = 'Someone', randomFn = Math.random, stateFile = DEFAULT_STATE_FILE, actorUserId = null) ->
+applySocialCreditChange = (target, kind, actorName = 'Someone', randomFn = Math.random, stateFile = DEFAULT_STATE_FILE, actorUserId = null, force = false) ->
   state = loadSocialCreditState stateFile
-
-  if actorUserId and state.scores[actorUserId]?.inGulag
-    return
-      blocked: true
-      reason: 'actor_gulag'
-      userId: actorUserId
-      displayName: state.scores[actorUserId].displayName ? actorName
-      newScore: state.scores[actorUserId].score
 
   existing = state.scores[target.userId] ? {
     userId: target.userId
     displayName: target.displayName
     score: 0
-    inGulag: false
   }
   existing.displayName = target.displayName if target.displayName
 
-  if existing.inGulag and kind isnt 'really_bad'
-    return
-      blocked: true
-      reason: 'target_gulag'
-      userId: target.userId
-      displayName: existing.displayName
-      newScore: existing.score
-
   if kind is 'really_bad'
     delta = -1000
-    existing.inGulag = true
   else
     amount = Math.floor(randomFn() * 101)
     delta = if kind is 'bad' then -amount else amount
+    delta = Math.pow(delta, 11) if kind is 'bad' and force
 
   existing.score = (Number(existing.score) or 0) + delta
   state.scores[target.userId] = existing
@@ -142,7 +125,6 @@ applySocialCreditChange = (target, kind, actorName = 'Someone', randomFn = Math.
     kind: kind
     delta: delta
     newScore: existing.score
-    inGulag: Boolean(existing.inGulag)
     actorName: actorName
     timestamp: new Date().toISOString()
 
@@ -154,10 +136,8 @@ applySocialCreditChange = (target, kind, actorName = 'Someone', randomFn = Math.
 
 formatSocialCreditReply = (event) ->
   mention = if event.userId.startsWith('users/') then "<#{event.userId}>" else event.displayName
-  if event.blocked
-    return "nuh uh, #{mention} is in the GULAG! ⛓️ (Total: #{event.newScore})"
   if event.kind is 'really_bad'
-    "-1000 Social Credit! 🚨⛓️ #{mention} is a REALLY bad boy and has been sent to the GULAG! (Total: #{event.newScore})"
+    "-1000 Social Credit! 🚨 #{mention} is a REALLY bad boy (Total: #{event.newScore})"
   else if event.kind is 'good'
     "+#{event.delta} Social Credit! ✨ #{mention} is a good boy (Total: #{event.newScore})"
   else

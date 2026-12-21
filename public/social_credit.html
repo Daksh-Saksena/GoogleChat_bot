@@ -228,13 +228,11 @@
     const updatedAtEl = document.getElementById('updatedAt');
 
     function statusLabel(entry) {
-      if (entry.inGulag) return 'IN GULAG ⛓️';
       const score = entry.score;
-      if (score >= 200) return 'Supreme Model Citizen';
-      if (score > 0) return 'Good Citizen';
+      if (score >= 200) return 'High Score';
+      if (score > 0) return 'Positive';
       if (score === 0) return 'Neutral';
-      if (score > -200) return 'Under Surveillance';
-      return 'Public Enemy';
+      return 'Negative';
     }
 
     function escapeHtml(str) {
@@ -264,7 +262,7 @@
                 <div class="rank ${rankClass}">#${rank}</div>
                 <div class="name-col">
                   <div class="name">${escapeHtml(entry.displayName)}</div>
-                  <div class="status" style="${entry.inGulag ? 'color: #fca5a5; font-weight: 700;' : ''}">${statusLabel(entry)}</div>
+                  <div class="status">${statusLabel(entry)}</div>
                 </div>
                 <div class="score ${scoreClass}">${prefix}${entry.score}</div>
               </div>
