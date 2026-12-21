@@ -67,7 +67,7 @@ test 'parseSocialCreditCommand detects tagged GOOD BOY and BAD BOY', ->
 
   strictEqual parseSocialCreditCommand(text: 'he is a bad boy'), null
 
-test 'parseSocialCreditCommand recognizes force only for bad boy commands', ->
+test 'parseSocialCreditCommand recognizes force for good and bad boy commands', ->
   forced = parseSocialCreditCommand text: '@Eshant is a bad boy -- force'
   strictEqual forced.kind, 'bad'
   strictEqual forced.force, true
@@ -76,7 +76,10 @@ test 'parseSocialCreditCommand recognizes force only for bad boy commands', ->
   strictEqual regular.force, false
 
   good = parseSocialCreditCommand text: '@Eshant is a good boy -- force'
-  strictEqual good.force, false
+  strictEqual good.force, true
+
+  reallyBad = parseSocialCreditCommand text: '@Eshant is a really bad boy -- force'
+  strictEqual reallyBad.force, false
 
 test 'applySocialCreditChange updates score by random 0 to 100 and formats reply', ->
   stateFile = makeTempStateFile()
@@ -136,6 +139,14 @@ test 'forced bad boy raises the random deduction to the eleventh power', ->
   regularEvent = applySocialCreditChange target, 'bad', 'Daksh', (-> 0.1), stateFile
   strictEqual regularEvent.delta, -10
 
+test 'forced good boy raises the random credit gain to the eleventh power', ->
+  stateFile = makeTempStateFile()
+  target = { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
+
+  event = applySocialCreditChange target, 'good', 'Daksh', (-> 0.1), stateFile, null, true
+  strictEqual event.delta, 100000000000
+  strictEqual event.newScore, 100000000000
+
 test 'routeMessage routes @Name IS A BAD BOY without mentioning Sonny', ->
   action = routeMessage(
     text: '@Eshant IS A BAD BOY'
@@ -151,6 +162,14 @@ test 'routeMessage routes @Name IS A BAD BOY without mentioning Sonny', ->
 test 'routeMessage passes the force flag for bad boy commands', ->
   action = routeMessage(
     text: '@Eshant is a bad boy -- force'
+    sender: email: 'dakshsaksena2011@gmail.com'
+  , [], { botEmail: 'bot@example.com', sleeping: false })
+  strictEqual action.type, 'social_credit'
+  strictEqual action.force, true
+
+test 'routeMessage passes the force flag for good boy commands', ->
+  action = routeMessage(
+    text: '@Eshant is a good boy -- force'
     sender: email: 'dakshsaksena2011@gmail.com'
   , [], { botEmail: 'bot@example.com', sleeping: false })
   strictEqual action.type, 'social_credit'

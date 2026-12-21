@@ -89,7 +89,7 @@ parseSocialCreditCommand = (message, state = {}) ->
   {
     kind: rawKind
     target
-    force: rawKind is 'bad' and /--\s*force\b/i.test(text)
+    force: rawKind isnt 'really_bad' and /--\s*force\b/i.test(text)
   }
 
 resolveSenderId = (sender = {}) ->
@@ -113,7 +113,7 @@ applySocialCreditChange = (target, kind, actorName = 'Someone', randomFn = Math.
   else
     amount = Math.floor(randomFn() * 101)
     delta = if kind is 'bad' then -amount else amount
-    delta = Math.pow(delta, 11) if kind is 'bad' and force
+    delta = Math.pow(delta, 11) if force and kind in ['bad', 'good']
 
   existing.score = (Number(existing.score) or 0) + delta
   state.scores[target.userId] = existing
