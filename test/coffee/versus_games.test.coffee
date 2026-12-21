@@ -11,7 +11,7 @@ path = require 'node:path'
   submitVersusAction
 } = require '../../src/coffee/versus_games'
 { routeMessage } = require '../../src/coffee/message_router'
-{ getSocialCreditLeaderboard } = require '../../src/coffee/social_credit'
+{ getSocialCreditLeaderboard, applySocialCreditSteal, getJailRemainingMs, JAIL_DURATION_MS } = require '../../src/coffee/social_credit'
 
 makeTempFiles = ->
   dir = fs.mkdtempSync path.join(os.tmpdir(), 'versus-test-')
@@ -169,3 +169,37 @@ test 'all-in wager resolves full balance, Memory has 3 difficulty tiers, and Ayu
   fs.writeFileSync stateFile, JSON.stringify({ scores: { 'users/p1': { userId: 'users/p1', displayName: 'Daksh', score: 777 } }, history: [], challenges: [], stockBets: [] })
   mAll = createVersusMatch { challengerId: 'users/p1', challengerName: 'Daksh', opponentId: 'users/p2', opponentName: 'Arpith', game: 'plinko', wager: 'all' }, versusFile, Math.random, Date.now(), stateFile
   assert.equal mAll.wager, 777
+
+test 'getting caught stealing 3 times in a row sends user to jail for 5 minutes and blocks actions', ->
+  { versusFile, stateFile } = makeTempFiles()
+  fs.writeFileSync stateFile, JSON.stringify({
+    scores:
+      'users/thief': { userId: 'users/thief', displayName: 'Thief', score: 100 }
+      'users/victim': { userId: 'users/victim', displayName: 'Victim', score: 1000 }
+    history: [], challenges: [], stockBets: []
+  })
+  sender = { name: 'users/thief', displayName: 'Thief' }
+  target = { userId: 'users/victim', displayName: 'Victim' }
+  t0 = 1_700_000_000_000
+
+  e1 = applySocialCreditSteal sender, target, (-> 0.9), stateFile, t0
+  assert.equal e1.outcome, 'caught'
+  assert.equal e1.failStreak, 1
+  assert.equal e1.jailed, false
+
+  e2 = applySocialCreditSteal sender, target, (-> 0.9), stateFile, t0 + 1000
+  assert.equal e2.failStreak, 2
+  assert.equal e2.jailed, false
+
+  e3 = applySocialCreditSteal sender, target, (-> 0.9), stateFile, t0 + 2000
+  assert.equal e3.jailed, true
+  assert.equal getJailRemainingMs('users/thief', stateFile, t0 + 2000), JAIL_DURATION_MS
+
+  # Blocked while in jail
+  blocked = applySocialCreditSteal sender, target, (-> 0.1), stateFile, t0 + 60_000
+  assert.equal blocked.invalid, true
+  assert.equal blocked.jailed, true
+  assert.throws (-> createVersusMatch { challengerId: 'users/thief', challengerName: 'Thief', opponentId: 'users/victim', opponentName: 'Victim', game: 'plinko', wager: 10 }, versusFile, Math.random, t0 + 60_000, stateFile), /JAIL/
+
+  # Free after 5 minutes
+  assert.equal getJailRemainingMs('users/thief', stateFile, t0 + 2000 + JAIL_DURATION_MS), 0

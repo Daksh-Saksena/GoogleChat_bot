@@ -25,9 +25,11 @@ path = require 'node:path'
   createFriendChallenge
   createRpsChallenge
   createStockBet
+  formatJailRemaining
   formatSocialCreditStealReply
   formatSocialCreditReply
   getDailyHatedMember
+  getJailRemainingMs
   getSocialCreditLeaderboard
   playSocialCreditMinigame
   resolveSenderId
@@ -301,6 +303,16 @@ class BotRuntime
       "Recent chat summary posted as #{result?.name} to the destination space."
 
   executeAction: (action, message, messages) ->
+    jailedActions = ['social_credit', 'social_credit_steal', 'play_arcade', 'play_versus', 'minigame', 'duel', 'stock_bet']
+    if action?.type in jailedActions
+      senderName = message?.sender?.displayName ? 'Someone'
+      senderId = resolveSenderId(message?.sender) ? "name:#{senderName.toLowerCase()}"
+      remJail = getJailRemainingMs senderId
+      if remJail > 0
+        mention = if senderId.startsWith('users/') then "<#{senderId}>" else senderName
+        await @postReply "⛓️ #{mention} is in JAIL for getting caught stealing 3 times in a row! You can't do anything for another #{formatJailRemaining(remJail)}.", message
+        return
+
     switch action.type
       when 'ignore' then return
       when 'reply' then await @postReply action.text, message

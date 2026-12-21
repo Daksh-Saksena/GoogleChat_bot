@@ -43,6 +43,8 @@ loadSocialCreditState = (stateFile = DEFAULT_STATE_FILE) ->
             userId: userId
             displayName: entry.displayName ? CANONICAL_BY_ID[userId] ? 'Unknown'
             score: Number(entry.score ? 0) or 0
+            stealFailStreak: Number(entry.stealFailStreak ? 0) or 0
+            jailedUntil: if entry.jailedUntil and Number.isFinite(Number(entry.jailedUntil)) then Number(entry.jailedUntil) else null
         base.history = if Array.isArray(parsed.history) then parsed.history.slice(0, MAX_HISTORY_ITEMS) else []
         base.challenges = if Array.isArray(parsed.challenges) then parsed.challenges.slice(0, 20) else []
         base.stockBets = if Array.isArray(parsed.stockBets) then parsed.stockBets.slice(0, 20) else []
@@ -234,10 +236,32 @@ formatGambleReply = (event) ->
   else
     "🎰 #{mention} bet #{event.bet} and LOST #{event.delta} Social Credit! 💀 (Total: #{event.newScore})"
 
-applySocialCreditSteal = (sender = {}, target, randomFn = Math.random, stateFile = DEFAULT_STATE_FILE) ->
+JAIL_DURATION_MS = 5 * 60 * 1000
+
+formatJailRemaining = (remMs) ->
+  totalSec = Math.max(1, Math.ceil(remMs / 1000))
+  mins = Math.floor(totalSec / 60)
+  secs = totalSec % 60
+  if mins > 0 then "#{mins}m #{secs}s" else "#{secs}s"
+
+getJailRemainingMs = (userId, stateFile = DEFAULT_STATE_FILE, nowMs = Date.now()) ->
+  return 0 unless userId
+  state = loadSocialCreditState stateFile
+  untilMs = Number(state.scores[userId]?.jailedUntil) or 0
+  Math.max(0, untilMs - nowMs)
+
+assertNotJailed = (userId, stateFile = DEFAULT_STATE_FILE, nowMs = Date.now()) ->
+  rem = getJailRemainingMs userId, stateFile, nowMs
+  if rem > 0
+    throw new Error "⛓️ You're in JAIL for getting caught stealing 3 times in a row! Wait #{formatJailRemaining(rem)} before you can do anything."
+
+applySocialCreditSteal = (sender = {}, target, randomFn = Math.random, stateFile = DEFAULT_STATE_FILE, nowMs = Date.now()) ->
   displayName = String(sender.displayName ? 'Someone').trim() or 'Someone'
   userId = resolveSenderId(sender) ? "name:#{displayName.toLowerCase()}"
   actorName = CANONICAL_BY_ID[userId] ? displayName
+  remJail = getJailRemainingMs userId, stateFile, nowMs
+  if remJail > 0
+    return { invalid: true, jailed: true, message: "⛓️ You're in JAIL! Wait #{formatJailRemaining(remJail)} before you can do anything." }
   return { invalid: true, message: 'You cannot steal from yourself.' } if userId is target.userId
 
   state = loadSocialCreditState stateFile
@@ -245,6 +269,8 @@ applySocialCreditSteal = (sender = {}, target, randomFn = Math.random, stateFile
     userId: userId
     displayName: actorName
     score: 0
+    stealFailStreak: 0
+    jailedUntil: null
   }
   victim = state.scores[target.userId] ? {
     userId: target.userId
@@ -258,11 +284,15 @@ applySocialCreditSteal = (sender = {}, target, randomFn = Math.random, stateFile
   return { invalid: true, message: "#{victim.displayName} has no positive social credit to steal." } unless victimScore > 0
 
   maxPossibleSteal = Math.floor(victimScore / 2)
+  jailed = false
+  failStreak = Number(actor.stealFailStreak) or 0
   if randomFn() < 0.5
     percentage = Math.floor(randomFn() * 51)
     amount = Math.floor(victimScore * percentage / 100)
     actor.score = actorScore + amount
     victim.score = victimScore - amount
+    actor.stealFailStreak = 0
+    failStreak = 0
     kind = 'steal_success'
     delta = amount
     outcome = 'success'
@@ -271,6 +301,13 @@ applySocialCreditSteal = (sender = {}, target, randomFn = Math.random, stateFile
     percentage = Math.floor(randomFn() * 101)
     amount = Math.floor(maxPenalty * percentage / 100)
     actor.score = actorScore - amount
+    failStreak += 1
+    if failStreak >= 3
+      actor.stealFailStreak = 0
+      actor.jailedUntil = nowMs + JAIL_DURATION_MS
+      jailed = true
+    else
+      actor.stealFailStreak = failStreak
     kind = 'steal_caught'
     delta = -amount
     outcome = 'caught'
@@ -289,7 +326,10 @@ applySocialCreditSteal = (sender = {}, target, randomFn = Math.random, stateFile
     newScore: actor.score
     targetNewScore: victim.score
     actorName: actor.displayName
-    timestamp: new Date().toISOString()
+    failStreak: failStreak
+    jailed: jailed
+    jailedUntil: actor.jailedUntil ? null
+    timestamp: new Date(nowMs).toISOString()
 
   state.history.unshift event
   state.history = state.history.slice 0, MAX_HISTORY_ITEMS
@@ -302,8 +342,10 @@ formatSocialCreditStealReply = (event) ->
   target = if event.targetUserId.startsWith('users/') then "<#{event.targetUserId}>" else event.targetDisplayName
   if event.outcome is 'success'
     "hehe boi #{actor} stole #{event.amount} from #{target}! (Your total: #{event.newScore}; their total: #{event.targetNewScore})"
+  else if event.jailed
+    "🚨⛓️ CAUGHT 3 TIMES IN A ROW! #{actor} got busted stealing from #{target} (-#{event.amount} Social Credit • Total: #{event.newScore}) and thrown in JAIL for 5 minutes! You can't do anything until your sentence is up!"
   else
-    "🚨 #{actor} was caught stealing from #{target} and publicly shamed! You lost #{event.amount} Social Credit. (Your total: #{event.newScore})"
+    "🚨 #{actor} was caught stealing from #{target} and publicly shamed! You lost #{event.amount} Social Credit. (Your total: #{event.newScore} • Strike #{event.failStreak}/3)"
 
 formatSocialCreditReply = (event) ->
   mention = if event.userId.startsWith('users/') then "<#{event.userId}>" else event.displayName
@@ -334,6 +376,7 @@ playSocialCreditMinigame = ({ userId, displayName, game, choice = 'heads', wager
   unless entry
     throw new Error 'Select a valid citizen first.'
 
+  assertNotJailed userId, stateFile, nowMs
   bet = resolveWagerAmount wager, userId, stateFile
 
   lastPlayed = lastPlayByUser.get(userId) ? 0
@@ -533,6 +576,7 @@ createRpsChallenge = ({ challengerId, challengerName, opponentId, opponentName, 
   throw new Error 'Select both yourself and a friend.' unless challenger and opponent
   throw new Error 'You cannot challenge yourself!' if challengerId is opponentId
 
+  assertNotJailed challengerId, stateFile, nowMs
   bet = resolveWagerAmount wager, challengerId, stateFile
 
   challenge =
@@ -765,6 +809,7 @@ createFriendChallenge = ({ challengerId, challengerName, opponentId, opponentNam
   throw new Error 'Select both yourself and a friend.' unless challenger and opponent
   throw new Error 'You cannot bet against yourself!' if challengerId is opponentId
 
+  assertNotJailed challengerId, stateFile, nowMs
   bet = resolveWagerAmount wager, challengerId, stateFile
 
   canonicalGame = DUEL_GAME_ALIASES[String(game ? 'duel').toLowerCase()] ? 'duel'
@@ -893,6 +938,7 @@ createStockBet = ({ creatorId, creatorName, opponentId, opponentName, ticker, di
   throw new Error 'You cannot bet against yourself!' if creatorId is opponentId
 
   dir = if String(direction).toLowerCase() is 'down' then 'down' else 'up'
+  assertNotJailed creatorId, stateFile, nowMs
   bet = resolveWagerAmount wager, creatorId, stateFile
 
   mins = Number.parseInt durationMinutes, 10
@@ -1149,8 +1195,10 @@ module.exports = {
   MINIGAME_RULES_TEXT
   acceptFriendChallenge
   acceptStockBet
+  JAIL_DURATION_MS
   applySocialCreditChange
   applySocialCreditSteal
+  assertNotJailed
   cancelFriendChallenge
   cancelStockBet
   createFriendChallenge
@@ -1158,9 +1206,11 @@ module.exports = {
   createStockBet
   extractTaggedTarget
   fetchStockPrice
+  formatJailRemaining
   formatSocialCreditStealReply
   formatSocialCreditReply
   getDailyHatedMember
+  getJailRemainingMs
   getRpsChallenge
   getSocialCreditLeaderboard
   loadSocialCreditState

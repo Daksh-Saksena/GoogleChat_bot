@@ -4,6 +4,7 @@ path = require 'node:path'
   loadSocialCreditState
   saveSocialCreditState
   CANONICAL_MEMBERS
+  assertNotJailed
   parseWagerToken
   resolveWagerAmount
 } = require './social_credit'
@@ -81,6 +82,7 @@ parsePlayCommand = (message) ->
 createArcadeSession = ({ userId, displayName, game, wager }, sessionsFile = DEFAULT_SESSIONS_FILE, nowMs = Date.now(), stateFile = undefined) ->
   meta = ARCADE_GAMES[game]
   throw new Error 'Unknown arcade game.' unless meta
+  assertNotJailed userId, stateFile, nowMs
   bet = resolveWagerAmount wager, userId, stateFile
 
   sessions = loadSessions sessionsFile

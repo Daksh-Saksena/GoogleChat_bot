@@ -3,6 +3,7 @@ path = require 'node:path'
 {
   loadSocialCreditState
   saveSocialCreditState
+  assertNotJailed
   extractTaggedTarget
   parseWagerToken
   resolveWagerAmount
@@ -327,6 +328,7 @@ createVersusMatch = ({ challengerId, challengerName, opponentId, opponentName, g
   meta = ARCADE_GAMES[game]
   throw new Error 'Unknown game.' unless meta
   throw new Error 'You cannot challenge yourself.' if challengerId is opponentId
+  assertNotJailed challengerId, stateFile, nowMs
   bet = resolveWagerAmount wager, challengerId, stateFile
 
   matches = loadVersusMatches file
