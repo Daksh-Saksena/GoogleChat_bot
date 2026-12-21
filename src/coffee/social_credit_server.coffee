@@ -15,6 +15,7 @@ path = require 'node:path'
   settleStockBet
   submitRpsMove
 } = require './social_credit'
+{ finishArcadeSession, getArcadeSession } = require './arcade_games'
 
 PUBLIC_DIR = path.resolve __dirname, '..', '..', 'public'
 SOURCE_SPACE = process.env.SOURCE_SPACE ? 'spaces/AAQAwjqNQNY'
@@ -58,6 +59,32 @@ sendHtml = (response, filePath) ->
 handleSocialCreditRequest = (request, response, stateFile, api = null) ->
   url = new URL request.url, 'http://localhost'
   pathname = url.pathname
+
+  if request.method is 'GET' and /^\/play\/[^/]+$/.test pathname
+    await sendHtml response, path.join(PUBLIC_DIR, 'play.html')
+    return true
+
+  if request.method is 'GET' and m = pathname.match /^\/api\/play\/([^/]+)$/
+    session = getArcadeSession decodeURIComponent(m[1])
+    unless session
+      sendJson response, 404, { error: 'Game session not found or expired.' }
+      return true
+    sendJson response, 200, session
+    return true
+
+  if request.method is 'POST' and m = pathname.match /^\/api\/play\/([^/]+)\/finish$/
+    try
+      payload = await readJsonBody request
+      result = finishArcadeSession decodeURIComponent(m[1]), payload, undefined, stateFile
+      if api
+        sign = if result.delta > 0 then '+' else ''
+        mention = if result.session.userId.startsWith('users/') then "<#{result.session.userId}>" else result.session.displayName
+        msgText = "#{result.session.emoji} #{mention} finished **#{result.session.gameName}**: #{result.summary} (#{sign}#{result.delta} Social Credit • Total: #{result.newScore})"
+        await api.request('create_message', { parent: SOURCE_SPACE, body: { text: msgText } }).catch -> null
+      sendJson response, 200, { ok: true, delta: result.delta, newScore: result.newScore, summary: result.summary }
+    catch error
+      sendJson response, 400, { error: error.message }
+    return true
 
   if request.method is 'GET' and /^\/rps\/[^/]+$/.test pathname
     await sendHtml response, path.join(PUBLIC_DIR, 'rps.html')

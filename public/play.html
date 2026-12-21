@@ -1,0 +1,756 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Sonny Arcade</title>
+  <style>
+    :root {
+      --bg: #090d16;
+      --panel: #131b2e;
+      --border: rgba(255, 255, 255, 0.12);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --good: #22c55e;
+      --bad: #ef4444;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 18px 14px 40px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top, #171f38 0%, var(--bg) 60%);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      justify-content: center;
+      align-items: flex-start;
+    }
+    .wrap {
+      width: 100%;
+      max-width: 560px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.5);
+    }
+    .top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 12px;
+    }
+    h1 { margin: 0; font-size: 20px; }
+    .meta { font-size: 13px; color: var(--muted); margin-top: 3px; }
+    .wager-pill {
+      background: rgba(245, 158, 11, 0.18);
+      color: #fde68a;
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-weight: 800;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+    .stage {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 14px;
+      min-height: 240px;
+      justify-content: center;
+      text-align: center;
+    }
+    .row { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; width: 100%; }
+    .btn {
+      padding: 11px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      font-size: 14px;
+      font-weight: 700;
+      cursor: pointer;
+      transition: transform 0.1s ease, background 0.15s ease;
+    }
+    .btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.16); transform: translateY(-1px); }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn.green { background: rgba(34, 197, 94, 0.22); border-color: rgba(34, 197, 94, 0.6); color: #86efac; }
+    .btn.red { background: rgba(239, 68, 68, 0.22); border-color: rgba(239, 68, 68, 0.6); color: #fca5a5; }
+    .btn.blue { background: rgba(56, 189, 248, 0.22); border-color: rgba(56, 189, 248, 0.6); color: #7dd3fc; }
+    .cards-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+    .playing-card {
+      width: 64px;
+      height: 92px;
+      border-radius: 10px;
+      background: #f8fafc;
+      color: #0f172a;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      font-weight: 900;
+      font-size: 20px;
+      border: 3px solid transparent;
+      cursor: pointer;
+      user-select: none;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+    }
+    .playing-card.red-suit { color: #dc2626; }
+    .playing-card.held { border-color: #22c55e; transform: translateY(-8px); }
+    .playing-card.back { background: linear-gradient(135deg, #1d4ed8, #4f46e5); color: #fff; }
+    .grid-5 { display: grid; grid-template-columns: repeat(5, 52px); gap: 8px; }
+    .grid-4 { display: grid; grid-template-columns: repeat(4, 62px); gap: 8px; }
+    .tile {
+      height: 52px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      font-size: 20px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+    .grid-4 .tile { height: 62px; }
+    .tile.flash { background: #38bdf8; border-color: #bae6fd; }
+    .tile.safe { background: rgba(34, 197, 94, 0.28); border-color: #22c55e; }
+    .tile.bomb { background: rgba(239, 68, 68, 0.35); border-color: #ef4444; }
+    canvas {
+      border-radius: 14px;
+      background: #0b1020;
+      border: 1px solid var(--border);
+      max-width: 100%;
+    }
+    .big-num { font-size: 46px; font-weight: 900; font-variant-numeric: tabular-nums; }
+    .react-box {
+      width: 100%;
+      height: 190px;
+      border-radius: 16px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 24px;
+      font-weight: 900;
+      cursor: pointer;
+      user-select: none;
+    }
+    input[type="text"], input[type="number"] {
+      background: #0b1020;
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+      font-size: 16px;
+      width: 220px;
+      text-align: center;
+      outline: none;
+    }
+    .banner {
+      padding: 12px 16px;
+      border-radius: 12px;
+      font-weight: 800;
+      font-size: 15px;
+      display: none;
+      text-align: center;
+    }
+    .banner.show { display: block; }
+    .banner.win { background: rgba(34, 197, 94, 0.18); border: 1px solid #22c55e; color: #86efac; }
+    .banner.lose { background: rgba(239, 68, 68, 0.18); border: 1px solid #ef4444; color: #fca5a5; }
+    .banner.push { background: rgba(148, 163, 184, 0.18); border: 1px solid #94a3b8; color: #e2e8f0; }
+    .footer { text-align: center; font-size: 13px; }
+    .footer a { color: #7dd3fc; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <div>
+        <h1 id="gameTitle">Loading game...</h1>
+        <div class="meta" id="playerMeta"></div>
+      </div>
+      <div class="wager-pill" id="wagerPill">0 pts</div>
+    </div>
+    <div id="stage" class="stage"></div>
+    <div id="banner" class="banner"></div>
+    <div class="footer"><a href="/social-credit">Back to Social Credit Leaderboard</a></div>
+  </div>
+
+  <script>
+    const sessionId = location.pathname.split('/').filter(Boolean).pop();
+    const stage = document.getElementById('stage');
+    const banner = document.getElementById('banner');
+    let session = null;
+    let settled = false;
+
+    async function finishRound(outcome, multiplier, summary) {
+      if (settled) return;
+      settled = true;
+      try {
+        const resp = await fetch(`/api/play/${encodeURIComponent(sessionId)}/finish`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ outcome, multiplier, summary })
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || 'Could not settle round.');
+        const cls = data.delta > 0 ? 'win' : (data.delta < 0 ? 'lose' : 'push');
+        const sign = data.delta > 0 ? '+' : '';
+        banner.className = `banner show ${cls}`;
+        banner.textContent = `${summary} (${sign}${data.delta} Social Credit • Total: ${data.newScore})`;
+      } catch (err) {
+        banner.className = 'banner show lose';
+        banner.textContent = err.message;
+      }
+    }
+
+    // Shared Deck Helpers
+    const SUITS = ['♠', '♥', '♦', '♣'];
+    const RANKS = ['2','3','4','5','6','7','8','9','10','J','Q','K','A'];
+    function makeDeck() {
+      const d = [];
+      for (const s of SUITS) for (let i = 0; i < RANKS.length; i++) d.push({ r: RANKS[i], s, v: i + 2 });
+      for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [d[i], d[j]] = [d[j], d[i]]; }
+      return d;
+    }
+    function cardEl(c, hidden = false) {
+      const el = document.createElement('div');
+      if (hidden) { el.className = 'playing-card back'; el.textContent = '?'; return el; }
+      const isRed = c.s === '♥' || c.s === '♦';
+      el.className = 'playing-card' + (isRed ? ' red-suit' : '');
+      el.innerHTML = `<div>${c.r}</div><div>${c.s}</div>`;
+      return el;
+    }
+
+    // 1. BLACKJACK
+    function initBlackjack() {
+      const deck = makeDeck();
+      const player = [deck.pop(), deck.pop()];
+      const dealer = [deck.pop(), deck.pop()];
+      let over = false;
+      function val(hand) {
+        let sum = 0, aces = 0;
+        for (const c of hand) {
+          if (c.r === 'A') { sum += 11; aces++; }
+          else if (['K','Q','J'].includes(c.r)) sum += 10;
+          else sum += Number(c.r);
+        }
+        while (sum > 21 && aces > 0) { sum -= 10; aces--; }
+        return sum;
+      }
+      function render(reveal = false) {
+        stage.innerHTML = '';
+        const dLabel = document.createElement('div');
+        dLabel.className = 'meta';
+        dLabel.textContent = reveal ? `Sonny's Hand (${val(dealer)})` : `Sonny's Hand (?)`;
+        const dRow = document.createElement('div'); dRow.className = 'cards-row';
+        dealer.forEach((c, idx) => dRow.appendChild(cardEl(c, !reveal && idx === 1)));
+
+        const pLabel = document.createElement('div');
+        pLabel.className = 'meta';
+        pLabel.textContent = `Your Hand (${val(player)})`;
+        const pRow = document.createElement('div'); pRow.className = 'cards-row';
+        player.forEach(c => pRow.appendChild(cardEl(c)));
+
+        const btns = document.createElement('div'); btns.className = 'row';
+        const hitBtn = document.createElement('button'); hitBtn.className = 'btn green'; hitBtn.textContent = 'Hit';
+        const standBtn = document.createElement('button'); standBtn.className = 'btn blue'; standBtn.textContent = 'Stand';
+        hitBtn.disabled = standBtn.disabled = over;
+        hitBtn.onclick = () => {
+          player.push(deck.pop());
+          if (val(player) > 21) { over = true; render(true); finishRound('lose', -1, `Busted with ${val(player)}!`); }
+          else if (val(player) === 21) standBtn.onclick();
+          else render(false);
+        };
+        standBtn.onclick = () => {
+          over = true;
+          while (val(dealer) < 17) dealer.push(deck.pop());
+          const pv = val(player), dv = val(dealer);
+          render(true);
+          if (pv === 21 && player.length === 2 && dv !== 21) finishRound('win', 1.5, `BLACKJACK 21 vs ${dv}!`);
+          else if (dv > 21 || pv > dv) finishRound('win', 1, `You ${pv} beat Sonny ${dv}!`);
+          else if (pv === dv) finishRound('push', 0, `Push at ${pv}!`);
+          else finishRound('lose', -1, `Sonny ${dv} beat your ${pv}.`);
+        };
+        btns.append(hitBtn, standBtn);
+        stage.append(dLabel, dRow, pLabel, pRow, btns);
+      }
+      if (val(player) === 21) { over = true; render(true); finishRound('win', 1.5, 'Natural BLACKJACK 21!'); }
+      else render(false);
+    }
+
+    // 2. 5-CARD DRAW POKER
+    function initPoker() {
+      const deck = makeDeck();
+      const hand = [deck.pop(), deck.pop(), deck.pop(), deck.pop(), deck.pop()];
+      const dealer = [deck.pop(), deck.pop(), deck.pop(), deck.pop(), deck.pop()];
+      const held = new Set();
+      let drawn = false;
+      function evalHand(h) {
+        const vals = h.map(c => c.v).sort((a,b) => b - a);
+        const counts = {}; vals.forEach(v => counts[v] = (counts[v] || 0) + 1);
+        const groups = Object.entries(counts).sort((a,b) => b[1] - a[1] || b[0] - a[0]);
+        const isFlush = h.every(c => c.s === h[0].s);
+        const isStraight = vals.every((v, i) => i === 0 || vals[i-1] - v === 1);
+        let rank = 0, name = 'High Card';
+        if (isStraight && isFlush) { rank = 8; name = 'Straight Flush'; }
+        else if (groups[0][1] === 4) { rank = 7; name = 'Four of a Kind'; }
+        else if (groups[0][1] === 3 && groups[1][1] === 2) { rank = 6; name = 'Full House'; }
+        else if (isFlush) { rank = 5; name = 'Flush'; }
+        else if (isStraight) { rank = 4; name = 'Straight'; }
+        else if (groups[0][1] === 3) { rank = 3; name = 'Three of a Kind'; }
+        else if (groups[0][1] === 2 && groups[1][1] === 2) { rank = 2; name = 'Two Pair'; }
+        else if (groups[0][1] === 2) { rank = 1; name = 'Pair'; }
+        const score = rank * 1e6 + Number(groups[0][0]) * 1e3 + vals[0];
+        return { rank, name, score };
+      }
+      function render() {
+        stage.innerHTML = '';
+        const info = document.createElement('div');
+        info.className = 'meta';
+        info.textContent = drawn ? `Sonny: ${evalHand(dealer).name}` : 'Click cards to HOLD, then click Draw';
+        const dRow = document.createElement('div'); dRow.className = 'cards-row';
+        dealer.forEach(c => dRow.appendChild(cardEl(c, !drawn)));
+
+        const pLabel = document.createElement('div');
+        pLabel.className = 'meta';
+        pLabel.textContent = `Your Hand (${evalHand(hand).name})`;
+        const pRow = document.createElement('div'); pRow.className = 'cards-row';
+        hand.forEach((c, idx) => {
+          const el = cardEl(c);
+          if (held.has(idx)) el.classList.add('held');
+          if (!drawn) el.onclick = () => { held.has(idx) ? held.delete(idx) : held.add(idx); render(); };
+          pRow.appendChild(el);
+        });
+
+        const drawBtn = document.createElement('button');
+        drawBtn.className = 'btn green';
+        drawBtn.textContent = 'Draw & Showdown';
+        drawBtn.disabled = drawn;
+        drawBtn.onclick = () => {
+          drawn = true;
+          for (let i = 0; i < 5; i++) if (!held.has(i)) hand[i] = deck.pop();
+          render();
+          const pe = evalHand(hand), de = evalHand(dealer);
+          if (pe.score > de.score) finishRound('win', pe.rank >= 5 ? 2 : 1, `${pe.name} beat Sonny's ${de.name}!`);
+          else if (pe.score === de.score) finishRound('push', 0, `Tie with ${pe.name}!`);
+          else finishRound('lose', -1, `Sonny's ${de.name} beat your ${pe.name}.`);
+        };
+        stage.append(info, dRow, pLabel, pRow, drawBtn);
+      }
+      render();
+    }
+
+    // 3. ANIMATED ROULETTE
+    function initRoulette() {
+      let pick = 'red', spinning = false;
+      const canvas = document.createElement('canvas'); canvas.width = 240; canvas.height = 240;
+      const ctx = canvas.getContext('2d');
+      const pockets = Array.from({length: 37}, (_, i) => ({ num: i, color: i === 0 ? '#16a34a' : (i % 2 === 0 ? '#1e293b' : '#dc2626') }));
+      let angle = 0;
+      function drawWheel() {
+        ctx.clearRect(0, 0, 240, 240);
+        const cx = 120, cy = 120, r = 104, step = (Math.PI * 2) / 37;
+        pockets.forEach((p, i) => {
+          ctx.beginPath();
+          ctx.moveTo(cx, cy);
+          ctx.arc(cx, cy, r, angle + i * step, angle + (i + 1) * step);
+          ctx.fillStyle = p.color;
+          ctx.fill();
+        });
+        ctx.beginPath(); ctx.arc(cx, cy, 42, 0, Math.PI * 2); ctx.fillStyle = '#0f172a'; ctx.fill();
+        // Pointer at top
+        ctx.beginPath(); ctx.moveTo(112, 8); ctx.lineTo(128, 8); ctx.lineTo(120, 24); ctx.fillStyle = '#facc15'; ctx.fill();
+      }
+      drawWheel();
+      const picksRow = document.createElement('div'); picksRow.className = 'row';
+      for (const opt of ['red', 'black', 'even', 'odd', 'green']) {
+        const b = document.createElement('button');
+        b.className = 'btn' + (opt === pick ? ' green' : '');
+        b.textContent = opt === 'green' ? '0 GREEN (14x)' : opt.toUpperCase();
+        b.onclick = () => { if (spinning) return; pick = opt; [...picksRow.children].forEach(x => x.classList.remove('green')); b.classList.add('green'); };
+        picksRow.appendChild(b);
+      }
+      const spinBtn = document.createElement('button'); spinBtn.className = 'btn blue'; spinBtn.textContent = 'Spin Wheel!';
+      spinBtn.onclick = () => {
+        if (spinning) return;
+        spinning = true; spinBtn.disabled = true;
+        const winningIdx = Math.floor(Math.random() * 37);
+        const step = (Math.PI * 2) / 37;
+        const targetAngle = (Math.PI * 1.5) - (winningIdx + 0.5) * step + Math.PI * 10;
+        const start = performance.now(), dur = 2600;
+        function anim(now) {
+          const t = Math.min(1, (now - start) / dur);
+          const ease = 1 - Math.pow(1 - t, 3);
+          angle = targetAngle * ease;
+          drawWheel();
+          if (t < 1) requestAnimationFrame(anim);
+          else {
+            const color = winningIdx === 0 ? 'green' : (winningIdx % 2 === 0 ? 'black' : 'red');
+            const won = (pick === color) || (pick === 'even' && winningIdx > 0 && winningIdx % 2 === 0) || (pick === 'odd' && winningIdx % 2 === 1);
+            const mult = (won && pick === 'green') ? 14 : (won ? 1 : -1);
+            finishRound(won ? 'win' : 'lose', mult, `Landed on ${winningIdx} ${color.toUpperCase()} (picked ${pick.toUpperCase()})`);
+          }
+        }
+        requestAnimationFrame(anim);
+      };
+      stage.append(canvas, picksRow, spinBtn);
+    }
+
+    // 4. 5x5 INTERACTIVE MINES
+    function initMines() {
+      const bombs = new Set();
+      while (bombs.size < 5) bombs.add(Math.floor(Math.random() * 25));
+      let gems = 0, over = false;
+      const mults = [0, 0.25, 0.55, 0.9, 1.35, 1.9, 2.6, 3.5, 4.6, 6];
+      const info = document.createElement('div'); info.className = 'meta'; info.textContent = '5 bombs hidden. Click tiles for gems!';
+      const grid = document.createElement('div'); grid.className = 'grid-5';
+      const cashBtn = document.createElement('button'); cashBtn.className = 'btn green'; cashBtn.textContent = 'Cash Out (0x)'; cashBtn.disabled = true;
+      for (let i = 0; i < 25; i++) {
+        const t = document.createElement('button'); t.className = 'tile'; t.textContent = '?';
+        t.onclick = () => {
+          if (over || t.disabled) return;
+          t.disabled = true;
+          if (bombs.has(i)) {
+            over = true; t.classList.add('bomb'); t.textContent = '💣'; cashBtn.disabled = true;
+            finishRound('lose', -1, `Hit a bomb after ${gems} gems!`);
+          } else {
+            gems++; t.classList.add('safe'); t.textContent = '💎';
+            const m = mults[Math.min(gems, mults.length - 1)];
+            cashBtn.disabled = false; cashBtn.textContent = `Cash Out (+${m}x)`;
+            info.textContent = `Gems found: ${gems} • Current profit: +${m}x`;
+          }
+        };
+        grid.appendChild(t);
+      }
+      cashBtn.onclick = () => {
+        if (over || gems === 0) return;
+        over = true; cashBtn.disabled = true;
+        const m = mults[Math.min(gems, mults.length - 1)];
+        finishRound('win', m, `Cashed out with ${gems} gems (+${m}x)!`);
+      };
+      stage.append(info, grid, cashBtn);
+    }
+
+    // 5. LIVE ROCKET CRASH
+    function initCrash() {
+      const crashPoint = Number((1 + Math.pow(Math.random(), 2.2) * 8).toFixed(2));
+      let mult = 1.0, running = false, over = false;
+      const num = document.createElement('div'); num.className = 'big-num'; num.textContent = '1.00x 🚀';
+      const btn = document.createElement('button'); btn.className = 'btn green'; btn.textContent = 'Launch Rocket';
+      btn.onclick = () => {
+        if (!running && !over) {
+          running = true; btn.textContent = 'CASH OUT!'; btn.className = 'btn red';
+          const start = performance.now();
+          function tick(now) {
+            if (over) return;
+            const sec = (now - start) / 1000;
+            mult = Number((1 + sec * 0.45 + sec * sec * 0.18).toFixed(2));
+            if (mult >= crashPoint) {
+              over = true; num.textContent = `${crashPoint.toFixed(2)}x 💥`; btn.disabled = true;
+              finishRound('lose', -1, `Rocket exploded at ${crashPoint.toFixed(2)}x!`);
+            } else {
+              num.textContent = `${mult.toFixed(2)}x 🚀`;
+              requestAnimationFrame(tick);
+            }
+          }
+          requestAnimationFrame(tick);
+        } else if (running && !over) {
+          over = true; btn.disabled = true;
+          const profitMult = Math.max(0.1, Number((mult - 1).toFixed(2)));
+          finishRound('win', profitMult, `Cashed out at ${mult.toFixed(2)}x (crashed at ${crashPoint.toFixed(2)}x)!`);
+        }
+      };
+      stage.append(num, btn);
+    }
+
+    // 6. ANIMATED PLINKO DROP
+    function initPlinko() {
+      const canvas = document.createElement('canvas'); canvas.width = 320; canvas.height = 260;
+      const ctx = canvas.getContext('2d');
+      const buckets = [5, 2, 1, 0, -1, 0, 1, 2, 5];
+      let dropped = false;
+      function drawBoard(bx = null, by = null) {
+        ctx.clearRect(0, 0, 320, 260);
+        ctx.fillStyle = '#94a3b8';
+        for (let row = 0; row < 6; row++) {
+          const cols = row + 3;
+          for (let c = 0; c < cols; c++) {
+            const x = 160 - (cols - 1) * 16 + c * 32;
+            const y = 38 + row * 30;
+            ctx.beginPath(); ctx.arc(x, y, 4, 0, Math.PI * 2); ctx.fill();
+          }
+        }
+        buckets.forEach((m, i) => {
+          const x = 16 + i * 32;
+          ctx.fillStyle = m >= 2 ? '#16a34a' : (m > 0 ? '#0284c7' : (m === 0 ? '#475569' : '#dc2626'));
+          ctx.fillRect(x, 224, 28, 26);
+          ctx.fillStyle = '#fff'; ctx.font = 'bold 11px sans-serif'; ctx.textAlign = 'center';
+          ctx.fillText(m > 0 ? `+${m}x` : (m === 0 ? '0x' : '-1x'), x + 14, 241);
+        });
+        if (bx !== null) {
+          ctx.beginPath(); ctx.arc(bx, by, 7, 0, Math.PI * 2); ctx.fillStyle = '#facc15'; ctx.fill();
+        }
+      }
+      drawBoard();
+      const btn = document.createElement('button'); btn.className = 'btn green'; btn.textContent = 'Drop Plinko Ball 🔴';
+      btn.onclick = () => {
+        if (dropped) return;
+        dropped = true; btn.disabled = true;
+        let step = 0, x = 160, y = 14, bucketIdx = 4;
+        const path = [];
+        let pos = 4;
+        for (let r = 0; r < 6; r++) {
+          pos += Math.random() < 0.5 ? -0.5 : 0.5;
+          path.push({ x: 160 + (pos - 4) * 32, y: 38 + r * 30 });
+        }
+        bucketIdx = Math.max(0, Math.min(8, Math.round(pos)));
+        path.push({ x: 30 + bucketIdx * 32, y: 218 });
+        function anim() {
+          if (step >= path.length) {
+            const m = buckets[bucketIdx];
+            finishRound(m > 0 ? 'win' : (m === 0 ? 'push' : 'lose'), m, `Ball landed in ${m > 0 ? '+' + m + 'x' : m + 'x'} bucket!`);
+            return;
+          }
+          drawBoard(path[step].x, path[step].y);
+          step++;
+          setTimeout(anim, 180);
+        }
+        anim();
+      };
+      stage.append(canvas, btn);
+    }
+
+    // 7. HIGHER / LOWER STREAK
+    function initHigherLower() {
+      const deck = makeDeck();
+      let current = deck.pop(), streak = 0, over = false;
+      const mults = [0, 0.5, 1.2, 2.5, 5];
+      function render() {
+        stage.innerHTML = '';
+        const info = document.createElement('div'); info.className = 'meta';
+        info.textContent = `Streak: ${streak}/4 • Current profit: +${mults[streak]}x`;
+        const cRow = document.createElement('div'); cRow.className = 'cards-row';
+        cRow.appendChild(cardEl(current));
+        const row = document.createElement('div'); row.className = 'row';
+        const hi = document.createElement('button'); hi.className = 'btn green'; hi.textContent = 'Higher ⬆️';
+        const lo = document.createElement('button'); lo.className = 'btn red'; lo.textContent = 'Lower ⬇️';
+        const cash = document.createElement('button'); cash.className = 'btn blue'; cash.textContent = `Cash Out (+${mults[streak]}x)`;
+        cash.disabled = streak === 0 || over; hi.disabled = lo.disabled = over;
+        function guess(dir) {
+          const next = deck.pop();
+          const right = (dir === 'hi' && next.v >= current.v) || (dir === 'lo' && next.v <= current.v);
+          current = next;
+          if (!right) { over = true; render(); finishRound('lose', -1, `Wrong! Drew ${current.r}${current.s} on streak ${streak}.`); }
+          else {
+            streak++;
+            if (streak >= 4) { over = true; render(); finishRound('win', 5, `4/4 Streak! Won +5x!`); }
+            else render();
+          }
+        }
+        hi.onclick = () => guess('hi'); lo.onclick = () => guess('lo');
+        cash.onclick = () => { over = true; render(); finishRound('win', mults[streak], `Cashed out at ${streak}/4 streak (+${mults[streak]}x)!`); };
+        row.append(hi, lo, cash);
+        stage.append(info, cRow, row);
+      }
+      render();
+    }
+
+    // 8. PENALTY SHOOTOUT
+    function initPenalty() {
+      let kick = 0, goals = 0, over = false;
+      const log = document.createElement('div'); log.className = 'meta'; log.textContent = '3 kicks vs Sonny the goalkeeper! Score 2+ to win.';
+      const score = document.createElement('div'); score.className = 'big-num'; score.textContent = '⚽ 0 / 3';
+      const row = document.createElement('div'); row.className = 'row';
+      for (const side of ['Left', 'Center', 'Right']) {
+        const b = document.createElement('button'); b.className = 'btn blue'; b.textContent = `Shoot ${side}`;
+        b.onclick = () => {
+          if (over) return;
+          kick++;
+          const keeper = ['Left', 'Center', 'Right'][Math.floor(Math.random() * 3)];
+          if (side !== keeper) { goals++; log.textContent = `GOAL! Shot ${side}, Sonny dove ${keeper}!`; }
+          else { log.textContent = `SAVED! Sonny dove ${keeper}!`; }
+          score.textContent = `⚽ ${goals} / ${kick}`;
+          if (kick >= 3) {
+            over = true; [...row.children].forEach(x => x.disabled = true);
+            if (goals === 3) finishRound('win', 2, 'Hat-trick 3/3 goals! +2x!');
+            else if (goals >= 2) finishRound('win', 1, `Scored ${goals}/3 goals!`);
+            else finishRound('lose', -1, `Only scored ${goals}/3 goals.`);
+          }
+        };
+        row.appendChild(b);
+      }
+      stage.append(score, log, row);
+    }
+
+    // 9. REACTION TIME DUEL
+    function initReaction() {
+      const box = document.createElement('div');
+      box.className = 'react-box';
+      box.style.background = '#991b1b';
+      box.textContent = 'WAIT FOR GREEN...';
+      let readyAt = 0, done = false;
+      const timer = setTimeout(() => {
+        if (done) return;
+        box.style.background = '#16a34a';
+        box.textContent = 'CLICK NOW!!';
+        readyAt = performance.now();
+      }, 1600 + Math.random() * 2400);
+      box.onclick = () => {
+        if (done) return;
+        done = true; clearTimeout(timer);
+        if (!readyAt) {
+          box.textContent = 'FALSE START!';
+          finishRound('lose', -1, 'Clicked too early (false start)!');
+        } else {
+          const ms = Math.round(performance.now() - readyAt);
+          box.textContent = `${ms} ms`;
+          if (ms < 260) finishRound('win', 1.5, `Insane reflexes: ${ms}ms (+1.5x)!`);
+          else if (ms < 350) finishRound('win', 1, `Fast click: ${ms}ms (+1x)!`);
+          else finishRound('lose', -1, `Too slow: ${ms}ms (needed <350ms).`);
+        }
+      };
+      stage.append(box);
+    }
+
+    // 10. MEMORY FLASH
+    function initMemory() {
+      const targets = new Set();
+      while (targets.size < 5) targets.add(Math.floor(Math.random() * 16));
+      const found = new Set();
+      let playable = false, over = false;
+      const info = document.createElement('div'); info.className = 'meta'; info.textContent = 'Memorize the 5 blue tiles...';
+      const grid = document.createElement('div'); grid.className = 'grid-4';
+      const tiles = [];
+      for (let i = 0; i < 16; i++) {
+        const t = document.createElement('button'); t.className = 'tile';
+        if (targets.has(i)) t.classList.add('flash');
+        t.onclick = () => {
+          if (!playable || over || found.has(i)) return;
+          if (targets.has(i)) {
+            found.add(i); t.classList.add('safe'); t.textContent = '✓';
+            if (found.size === 5) { over = true; finishRound('win', 1.5, 'Perfect 5/5 memory (+1.5x)!'); }
+          } else {
+            over = true; t.classList.add('bomb'); t.textContent = '✕';
+            finishRound('lose', -1, `Wrong tile! Found ${found.size}/5.`);
+          }
+        };
+        tiles.push(t); grid.appendChild(t);
+      }
+      setTimeout(() => {
+        tiles.forEach(t => t.classList.remove('flash'));
+        playable = true;
+        info.textContent = 'Now click all 5 tiles from memory!';
+      }, 1700);
+      stage.append(info, grid);
+    }
+
+    // 11. WORD SCRAMBLE
+    function initWordScramble() {
+      const words = ['PYTHON','COFFEE','TARKIN','GAMBLE','ROCKET','CASINO','DRAGON','GALAXY','PLANET','SHADOW','KNIGHT','WIZARD'];
+      const word = words[Math.floor(Math.random() * words.length)];
+      let scrambled = word;
+      while (scrambled === word) scrambled = word.split('').sort(() => Math.random() - 0.5).join('');
+      const start = performance.now();
+      let over = false;
+      const big = document.createElement('div'); big.className = 'big-num'; big.textContent = scrambled;
+      const timerEl = document.createElement('div'); timerEl.className = 'meta'; timerEl.textContent = '12s left';
+      const input = document.createElement('input'); input.type = 'text'; input.placeholder = 'Type the word...';
+      const btn = document.createElement('button'); btn.className = 'btn green'; btn.textContent = 'Submit';
+      const iv = setInterval(() => {
+        const rem = Math.max(0, 12 - (performance.now() - start) / 1000);
+        timerEl.textContent = `${rem.toFixed(1)}s left`;
+        if (rem <= 0 && !over) { over = true; clearInterval(iv); finishRound('lose', -1, `Time up! Word was ${word}.`); }
+      }, 100);
+      function check() {
+        if (over) return;
+        if (input.value.trim().toUpperCase() === word) {
+          over = true; clearInterval(iv);
+          const sec = (performance.now() - start) / 1000;
+          finishRound('win', sec < 5 ? 1.5 : 1, `Unscrambled ${word} in ${sec.toFixed(1)}s!`);
+        } else {
+          input.style.borderColor = '#ef4444';
+        }
+      }
+      btn.onclick = check;
+      input.addEventListener('keydown', e => { if (e.key === 'Enter') check(); });
+      stage.append(big, timerEl, input, btn);
+      input.focus();
+    }
+
+    // 12. MENTAL MATH BLITZ
+    function initMathBlitz() {
+      let qIdx = 0, over = false;
+      const start = performance.now();
+      const qs = Array.from({length: 3}, () => {
+        const a = Math.floor(Math.random() * 14) + 3, b = Math.floor(Math.random() * 12) + 2;
+        const mul = Math.random() < 0.4;
+        return mul ? { q: `${a} × ${b}`, ans: a * b } : { q: `${a + 10} + ${b + 7}`, ans: a + b + 17 };
+      });
+      const big = document.createElement('div'); big.className = 'big-num';
+      const timerEl = document.createElement('div'); timerEl.className = 'meta';
+      const input = document.createElement('input'); input.type = 'number'; input.placeholder = 'Answer...';
+      const btn = document.createElement('button'); btn.className = 'btn green'; btn.textContent = 'Submit';
+      function showQ() { big.textContent = qs[qIdx].q; input.value = ''; input.focus(); }
+      const iv = setInterval(() => {
+        const rem = Math.max(0, 15 - (performance.now() - start) / 1000);
+        timerEl.textContent = `Question ${qIdx + 1}/3 • ${rem.toFixed(1)}s left`;
+        if (rem <= 0 && !over) { over = true; clearInterval(iv); finishRound('lose', -1, `Time up on question ${qIdx + 1}/3!`); }
+      }, 100);
+      function check() {
+        if (over) return;
+        if (Number(input.value) === qs[qIdx].ans) {
+          qIdx++;
+          if (qIdx >= 3) { over = true; clearInterval(iv); finishRound('win', 1.5, 'Solved all 3 math problems in time (+1.5x)!'); }
+          else showQ();
+        } else {
+          over = true; clearInterval(iv); finishRound('lose', -1, `Wrong answer! ${qs[qIdx].q} = ${qs[qIdx].ans}.`);
+        }
+      }
+      btn.onclick = check;
+      input.addEventListener('keydown', e => { if (e.key === 'Enter') check(); });
+      stage.append(big, timerEl, input, btn);
+      showQ();
+    }
+
+    const GAMES = {
+      blackjack: initBlackjack, poker: initPoker, roulette: initRoulette,
+      mines: initMines, crash: initCrash, plinko: initPlinko,
+      higherlower: initHigherLower, penalty: initPenalty, reaction: initReaction,
+      memory: initMemory, wordscramble: initWordScramble, mathblitz: initMathBlitz
+    };
+
+    async function boot() {
+      const resp = await fetch(`/api/play/${encodeURIComponent(sessionId)}`);
+      const data = await resp.json();
+      if (!resp.ok) {
+        document.getElementById('gameTitle').textContent = 'Session Not Found';
+        stage.innerHTML = `<p class="meta">${data.error || 'Expired or invalid game link.'}</p>`;
+        return;
+      }
+      session = data;
+      document.getElementById('gameTitle').textContent = `${data.emoji} ${data.gameName}`;
+      document.getElementById('playerMeta').textContent = `Player: ${data.displayName}`;
+      document.getElementById('wagerPill').textContent = `${data.wager} Social Credit`;
+      if (data.status !== 'open') {
+        settled = true;
+        stage.innerHTML = `<p class="meta">This round is already finished!</p>`;
+        if (data.result) {
+          banner.className = 'banner show ' + (data.result.delta > 0 ? 'win' : (data.result.delta < 0 ? 'lose' : 'push'));
+          banner.textContent = `${data.result.summary} (${data.result.delta > 0 ? '+' : ''}${data.result.delta} pts)`;
+        }
+        return;
+      }
+      const fn = GAMES[data.game];
+      if (fn) fn();
+    }
+    boot();
+  </script>
+</body>
+</html>

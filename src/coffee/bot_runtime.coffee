@@ -33,6 +33,7 @@ path = require 'node:path'
   resolveSenderId
   settleStockBet
 } = require './social_credit'
+{ ARCADE_LIST_TEXT, createArcadeSession } = require './arcade_games'
 { firstReplyMessage } = require './reply_formatting'
 { routeMessage } = require './message_router'
 
@@ -338,12 +339,22 @@ class BotRuntime
         event = applySocialCreditSteal message.sender, action.target, @random
         await @postReply formatSocialCreditStealReply(event), message
       when 'games_help'
-        await @postReply MINIGAME_RULES_TEXT, message
+        await @postReply "#{MINIGAME_RULES_TEXT}\n\n#{ARCADE_LIST_TEXT}", message
+      when 'play_arcade'
+        senderName = message.sender?.displayName ? 'Someone'
+        userId = resolveSenderId(message.sender) ? "name:#{senderName.toLowerCase()}"
+        try
+          session = createArcadeSession { userId, displayName: senderName, game: action.game, wager: action.wager }
+          baseUrl = process.env.PUBLIC_URL ? 'https://tarkin-gupta-summarybot.onrender.com'
+          mention = if userId.startsWith('users/') then "<#{userId}>" else senderName
+          await @postReply "#{session.emoji} #{mention} started **#{session.gameName}** for #{session.wager} Social Credit! Play your round here: #{baseUrl}/play/#{session.id}", message
+        catch error
+          await @postReply error.message, message
       when 'minigame'
         senderName = message.sender?.displayName ? 'Someone'
         userId = resolveSenderId(message.sender) ? "name:#{senderName.toLowerCase()}"
         try
-          event = playSocialCreditMinigame { userId, game: action.game, choice: action.choice, wager: action.wager }, @random
+          event = playSocialCreditMinigame { userId, displayName: senderName, game: action.game, choice: action.choice, wager: action.wager }, @random
           mention = if userId.startsWith('users/') then "<#{userId}>" else senderName
           await @postReply "🎮 #{mention}: #{event.detail} (Total: #{event.newScore})", message
         catch error
@@ -353,11 +364,11 @@ class BotRuntime
         userId = resolveSenderId(message.sender) ? "name:#{senderName.toLowerCase()}"
         try
           if action.action is 'create'
-            challenge = createFriendChallenge { challengerId: userId, opponentId: action.target.userId, wager: action.wager, game: action.game ? 'duel' }
+            challenge = createFriendChallenge { challengerId: userId, challengerName: senderName, opponentId: action.target.userId, opponentName: action.target.displayName, wager: action.wager, game: action.game ? 'duel' }
             label = if challenge.game and challenge.game isnt 'duel' then challenge.game.replace('_', ' ').toUpperCase() else 'DUEL'
             await @postReply "⚔️ <#{userId}> challenged <#{action.target.userId}> to **#{label}** for #{challenge.wager} Social Credit! Say `accept duel` or `decline duel`.", message
           else if action.action is 'create_rps'
-            challenge = createRpsChallenge { challengerId: userId, opponentId: action.target.userId, wager: action.wager }
+            challenge = createRpsChallenge { challengerId: userId, challengerName: senderName, opponentId: action.target.userId, opponentName: action.target.displayName, wager: action.wager }
             baseUrl = process.env.PUBLIC_URL ? 'https://tarkin-gupta-summarybot.onrender.com'
             await @postReply "✂️ <#{userId}> challenged <#{action.target.userId}> to secret RPS for #{challenge.wager} Social Credit! Lock in your moves privately here: #{baseUrl}/rps/#{challenge.id}", message
           else if action.action is 'accept'
@@ -379,7 +390,7 @@ class BotRuntime
         userId = resolveSenderId(message.sender) ? "name:#{senderName.toLowerCase()}"
         try
           if action.action is 'create'
-            bet = await createStockBet { creatorId: userId, opponentId: action.target.userId, ticker: action.ticker, direction: action.direction, wager: action.wager, durationMinutes: action.durationMinutes }, @fetch
+            bet = await createStockBet { creatorId: userId, creatorName: senderName, opponentId: action.target.userId, opponentName: action.target.displayName, ticker: action.ticker, direction: action.direction, wager: action.wager, durationMinutes: action.durationMinutes }, @fetch
             oppDir = if bet.direction is 'up' then 'DOWN' else 'UP'
             await @postReply "📈 <#{userId}> bet <#{action.target.userId}> #{bet.wager} pts that #{bet.symbol} goes #{bet.direction.toUpperCase()} (from #{bet.startPrice} #{bet.currency}, #{bet.durationMinutes}m). <#{action.target.userId}> (#{oppDir}), say `accept bet` or `cancel bet`!", message
           else if action.action is 'accept'

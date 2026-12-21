@@ -319,9 +319,18 @@ MINIGAME_COOLDOWN_MS = 3000
 SLOT_SYMBOLS = ['🍒', '🍋', '🔔', '💎', '7️⃣']
 lastPlayByUser = new Map()
 
-playSocialCreditMinigame = ({ userId, game, choice = 'heads', wager = 10 }, randomFn = Math.random, stateFile = DEFAULT_STATE_FILE, nowMs = Date.now()) ->
+ensureScoreEntry = (state, userId, fallbackName = 'Player') ->
+  return null unless userId
+  unless state.scores[userId]
+    state.scores[userId] =
+      userId: userId
+      displayName: CANONICAL_BY_ID[userId] ? fallbackName
+      score: 0
+  state.scores[userId]
+
+playSocialCreditMinigame = ({ userId, displayName, game, choice = 'heads', wager = 10 }, randomFn = Math.random, stateFile = DEFAULT_STATE_FILE, nowMs = Date.now()) ->
   state = loadSocialCreditState stateFile
-  entry = state.scores[userId]
+  entry = ensureScoreEntry state, userId, displayName or 'Player'
   unless entry
     throw new Error 'Select a valid citizen first.'
 
@@ -519,10 +528,10 @@ resetSocialCreditState = (stateFile = DEFAULT_STATE_FILE) ->
   saveSocialCreditState fresh, stateFile
   fresh
 
-createRpsChallenge = ({ challengerId, opponentId, wager = 10 }, stateFile = DEFAULT_STATE_FILE, nowMs = Date.now()) ->
+createRpsChallenge = ({ challengerId, challengerName, opponentId, opponentName, wager = 10 }, stateFile = DEFAULT_STATE_FILE, nowMs = Date.now()) ->
   state = loadSocialCreditState stateFile
-  challenger = state.scores[challengerId]
-  opponent = state.scores[opponentId]
+  challenger = ensureScoreEntry state, challengerId, challengerName or 'Challenger'
+  opponent = ensureScoreEntry state, opponentId, opponentName or 'Opponent'
   throw new Error 'Select both yourself and a friend.' unless challenger and opponent
   throw new Error 'You cannot challenge yourself!' if challengerId is opponentId
 
@@ -753,10 +762,10 @@ rollDuelOutcome = (game, randomFn) ->
       roll = Math.floor(randomFn() * 100) + 1
       { score: roll, label: "rolled #{roll}" }
 
-createFriendChallenge = ({ challengerId, opponentId, wager = 10, game = 'duel' }, stateFile = DEFAULT_STATE_FILE, nowMs = Date.now()) ->
+createFriendChallenge = ({ challengerId, challengerName, opponentId, opponentName, wager = 10, game = 'duel' }, stateFile = DEFAULT_STATE_FILE, nowMs = Date.now()) ->
   state = loadSocialCreditState stateFile
-  challenger = state.scores[challengerId]
-  opponent = state.scores[opponentId]
+  challenger = ensureScoreEntry state, challengerId, challengerName or 'Challenger'
+  opponent = ensureScoreEntry state, opponentId, opponentName or 'Opponent'
   throw new Error 'Select both yourself and a friend.' unless challenger and opponent
   throw new Error 'You cannot bet against yourself!' if challengerId is opponentId
 
@@ -882,10 +891,10 @@ fetchStockPrice = (ticker, fetchFn = fetch) ->
     currency: meta?.currency ? 'USD'
   }
 
-createStockBet = ({ creatorId, opponentId, ticker, direction = 'up', wager = 15, durationMinutes = 5 }, fetchFn = fetch, stateFile = DEFAULT_STATE_FILE, nowMs = Date.now()) ->
+createStockBet = ({ creatorId, creatorName, opponentId, opponentName, ticker, direction = 'up', wager = 15, durationMinutes = 5 }, fetchFn = fetch, stateFile = DEFAULT_STATE_FILE, nowMs = Date.now()) ->
   state = loadSocialCreditState stateFile
-  creator = state.scores[creatorId]
-  opponent = state.scores[opponentId]
+  creator = ensureScoreEntry state, creatorId, creatorName or 'Challenger'
+  opponent = ensureScoreEntry state, opponentId, opponentName or 'Opponent'
   throw new Error 'Select both yourself and a friend.' unless creator and opponent
   throw new Error 'You cannot bet against yourself!' if creatorId is opponentId
 
@@ -1145,6 +1154,7 @@ module.exports = {
   getRpsChallenge
   getSocialCreditLeaderboard
   loadSocialCreditState
+  saveSocialCreditState
   parseChatDuelCommand
   parseChatMinigameCommand
   parseChatStockBetCommand

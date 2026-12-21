@@ -17,4 +17,5 @@ dist/
 *.ppu
 *.exe
 social_credit.json
+arcade_sessions.json
 
