@@ -37,6 +37,7 @@ path = require 'node:path'
 } = require './social_credit'
 { ARCADE_LIST_TEXT, createArcadeSession } = require './arcade_games'
 { createVersusMatch, markVersusDmStatus } = require './versus_games'
+{ createPartyMatch, markPartyDmStatus } = require './party_games'
 { firstReplyMessage } = require './reply_formatting'
 { routeMessage } = require './message_router'
 
@@ -303,7 +304,7 @@ class BotRuntime
       "Recent chat summary posted as #{result?.name} to the destination space."
 
   executeAction: (action, message, messages) ->
-    jailedActions = ['social_credit', 'social_credit_steal', 'play_arcade', 'play_versus', 'minigame', 'duel', 'stock_bet']
+    jailedActions = ['social_credit', 'social_credit_steal', 'play_arcade', 'play_versus', 'play_party', 'minigame', 'duel', 'stock_bet']
     if action?.type in jailedActions
       senderName = message?.sender?.displayName ? 'Someone'
       senderId = resolveSenderId(message?.sender) ? "name:#{senderName.toLowerCase()}"
@@ -353,6 +354,46 @@ class BotRuntime
         await @postReply formatSocialCreditStealReply(event), message
       when 'games_help'
         await @postReply "#{MINIGAME_RULES_TEXT}\n\n#{ARCADE_LIST_TEXT}\n\n⚔️ *1v1 LIVE INTERACTIVE ARENA*: Tag a friend with `@Friend play <game> <wager>` (e.g. `@Arpith play plinko 500`, `@Ayush play poker 500`, `@Arpith play penalty 100`) to play head-to-head / side-by-side live!", message
+      when 'play_party'
+        senderName = message.sender?.displayName ? 'Someone'
+        userId = resolveSenderId(message.sender) ? "name:#{senderName.toLowerCase()}"
+        try
+          match = createPartyMatch
+            p1: { userId, displayName: senderName }
+            p2: action.targets[0]
+            p3: action.targets[1]
+            game: action.game
+            wager: action.wager
+          baseUrl = process.env.PUBLIC_URL ? 'https://tarkin-gupta-summarybot.onrender.com'
+          spectateLink = "#{baseUrl}/party/#{match.id}"
+
+          tryDm = (u, link) =>
+            return false unless String(u.userId ? '').startsWith('users/')
+            try
+              await @api.request 'send_direct_message',
+                user_id: u.userId
+                body:
+                  text: "#{match.emoji} 🎉 Your private 3-Player **#{match.gameName}** link (Wager: #{match.wager} Social Credit, Winner takes +#{match.wager * 2}!):\n#{link}\n(Don't share — locked to your seat!)"
+              true
+            catch error
+              false
+
+          p1Ok = await tryDm match.p1, "#{baseUrl}/party/#{match.id}?token=#{match.tokens.p1}"
+          p2Ok = await tryDm match.p2, "#{baseUrl}/party/#{match.id}?token=#{match.tokens.p2}"
+          p3Ok = await tryDm match.p3, "#{baseUrl}/party/#{match.id}?token=#{match.tokens.p3}"
+          markPartyDmStatus match.id, { p1: p1Ok, p2: p2Ok, p3: p3Ok }
+
+          fmtM = (u) -> if String(u.userId ? '').startsWith('users/') then "<#{u.userId}>" else u.displayName
+          noDm = []
+          noDm.push fmtM(match.p1) unless p1Ok
+          noDm.push fmtM(match.p2) unless p2Ok
+          noDm.push fmtM(match.p3) unless p3Ok
+          dmNote =
+            if noDm.length is 0 then "📩 Private links DM'd to all 3 players!"
+            else "📩 DM sent! (#{noDm.join(', ')}: open a DM with Tarkin Gupta once for private links — for now claim your seat on the link.)"
+          await @postReply "#{match.emoji} 🎉 **3-PLAYER #{match.gameName.toUpperCase()}**: #{fmtM(match.p1)} vs #{fmtM(match.p2)} vs #{fmtM(match.p3)} for #{match.wager} Social Credit (Winner takes +#{match.wager * 2}!)!\n👀 Watch live (Spectate): #{spectateLink}\n#{dmNote}", message
+        catch error
+          await @postReply error.message, message
       when 'play_versus'
         senderName = message.sender?.displayName ? 'Someone'
         userId = resolveSenderId(message.sender) ? "name:#{senderName.toLowerCase()}"

@@ -1,0 +1,436 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Sonny 3-Player Live Party Arena</title>
+  <style>
+    :root {
+      --bg: #0b0e17; --card: #151b2c; --card2: #1c243a; --border: #2a3552;
+      --text: #eef2ff; --muted: #94a3b8; --accent: #6366f1; --green: #22c55e; --red: #ef4444; --gold: #f59e0b;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: radial-gradient(circle at top, #1d1b3a 0%, var(--bg) 60%); color: var(--text); min-height: 100vh; padding: 16px; }
+    .wrap { max-width: 1060px; margin: 0 auto; }
+    .header, .seats, .arena { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 16px 18px; margin-bottom: 14px; }
+    .header, .seats { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; }
+    .title { font-size: 1.3rem; font-weight: 800; display: flex; align-items: center; gap: 8px; }
+    .wager-pill { background: rgba(245,158,11,0.16); color: var(--gold); border: 1px solid rgba(245,158,11,0.4); border-radius: 999px; padding: 5px 12px; font-weight: 700; font-size: 0.9rem; }
+    .tri-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+    @media (max-width: 780px) { .tri-grid { grid-template-columns: 1fr; } }
+    .panel { background: var(--card2); border: 1px solid var(--border); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; align-items: center; gap: 8px; }
+    .panel.me { border-color: var(--accent); box-shadow: 0 0 0 1px rgba(99,102,241,0.4); }
+    .panel.dead { opacity: 0.45; border-color: var(--red); }
+    .panel.active-turn { border-color: var(--gold); box-shadow: 0 0 12px rgba(245,158,11,0.28); }
+    .panel-head { width: 100%; display: flex; justify-content: space-between; align-items: center; font-weight: 800; font-size: 1rem; }
+    .badge { font-size: 0.78rem; padding: 3px 9px; border-radius: 999px; font-weight: 700; background: rgba(148,163,184,0.18); color: var(--muted); }
+    .badge.ok { background: rgba(34,197,94,0.2); color: #4ade80; }
+    .badge.bad { background: rgba(239,68,68,0.2); color: #f87171; }
+    .badge.gold { background: rgba(245,158,11,0.2); color: var(--gold); }
+    button { cursor: pointer; border: 1px solid var(--border); border-radius: 10px; padding: 9px 14px; font-weight: 700; font-size: 0.92rem; background: var(--card2); color: var(--text); }
+    button:hover:not(:disabled) { filter: brightness(1.14); }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--accent); border-color: transparent; color: #fff; }
+    .btn-green { background: var(--green); border-color: transparent; color: #052e16; }
+    .btn-red { background: var(--red); border-color: transparent; color: #fff; }
+    .btn-gold { background: var(--gold); border-color: transparent; color: #1c1200; }
+    .btn-seat.active { background: var(--accent); color: #fff; }
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; margin-top: 10px; }
+    .banner { border-radius: 16px; padding: 18px; margin-bottom: 14px; text-align: center; background: linear-gradient(135deg, rgba(34,197,94,0.18), rgba(99,102,241,0.2)); border: 1px solid rgba(34,197,94,0.5); }
+    .banner h2 { margin: 0 0 6px; }
+    .banner a { color: var(--gold); font-weight: 700; text-decoration: none; }
+    .big-num { font-size: 2.3rem; font-weight: 900; }
+    .muted { color: var(--muted); font-size: 0.9rem; }
+    .uno-card { display: inline-flex; align-items: center; justify-content: center; width: 62px; height: 88px; border-radius: 10px; font-weight: 900; font-size: 1.15rem; border: 3px solid #fff; margin: 3px; cursor: pointer; }
+    .uno-red { background: #dc2626; } .uno-blue { background: #2563eb; } .uno-green { background: #16a34a; } .uno-yellow { background: #ca8a04; } .uno-wild { background: linear-gradient(135deg,#dc2626,#2563eb,#16a34a,#eab308); }
+    .log-box { margin-top: 12px; font-size: 0.86rem; color: var(--muted); max-height: 150px; overflow-y: auto; }
+    .log-line { padding: 4px 0; border-bottom: 1px solid rgba(255,255,255,0.06); }
+    input[type="number"], select { background: #0e1424; color: #fff; border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: 1rem; font-weight: 700; }
+    canvas { border-radius: 12px; background: #0e1424; border: 1px solid var(--border); max-width: 100%; }
+  </style>
+</head>
+<body>
+<div class="wrap">
+  <div class="header">
+    <div class="title"><span id="gEmoji">🎉</span> <span id="gTitle">Loading 3-Player Arena...</span></div>
+    <div class="wager-pill" id="wagerPill">Wager: —</div>
+  </div>
+  <div class="seats">
+    <div class="muted" id="seatPrompt">Connecting...</div>
+    <div class="controls" style="margin:0">
+      <button class="btn-seat" id="btnP1">P1</button>
+      <button class="btn-seat" id="btnP2">P2</button>
+      <button class="btn-seat" id="btnP3">P3</button>
+      <button class="btn-seat" id="btnSpec">Spectate</button>
+    </div>
+  </div>
+  <div id="resultBanner" class="banner" style="display:none"></div>
+  <div id="arena" class="arena"><div class="muted" style="text-align:center">Loading match...</div></div>
+</div>
+
+<script>
+const matchId = decodeURIComponent(location.pathname.split('/').pop());
+const urlToken = new URLSearchParams(location.search).get('token') || '';
+let role = urlToken ? 'auto' : (sessionStorage.getItem('p3_role_' + matchId) || 'spectator');
+let match = null, serverOffset = 0, lastKey = '', rafId = null, crash3CashSent = false;
+let plinko3Anim = { round: 0, p1: null, p2: null, p3: null };
+const ROLES = ['p1', 'p2', 'p3'];
+const PLINKO_BUCKETS = [5, 2, 1.5, 1, 0.5, 1, 1.5, 2, 5];
+
+function setRole(r) { role = r; sessionStorage.setItem('p3_role_' + matchId, r); lastKey = ''; fetchState(); }
+document.getElementById('btnP1').onclick = () => setRole('p1');
+document.getElementById('btnP2').onclick = () => setRole('p2');
+document.getElementById('btnP3').onclick = () => setRole('p3');
+document.getElementById('btnSpec').onclick = () => setRole('spectator');
+
+async function fetchState() {
+  try {
+    const qs = new URLSearchParams({ role: role === 'auto' ? 'spectator' : role });
+    if (urlToken) qs.set('token', urlToken);
+    const res = await fetch(`/api/party/${encodeURIComponent(matchId)}?${qs.toString()}`);
+    const data = await res.json();
+    if (!res.ok) { document.getElementById('arena').innerHTML = `<div style="color:#f87171;text-align:center">${data.error}</div>`; return; }
+    if (data.serverNow) serverOffset = data.serverNow - Date.now();
+    if (data.viewerRole) role = data.viewerRole;
+    match = data;
+    renderHeader();
+    renderGame();
+  } catch (e) { console.error(e); }
+}
+
+async function sendAction(payload) {
+  if (!ROLES.includes(role)) { alert('You are spectating! Use your private DM link to play.'); return; }
+  const res = await fetch(`/api/party/${encodeURIComponent(matchId)}/action`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(Object.assign({ role, token: urlToken || undefined }, payload))
+  });
+  const data = await res.json();
+  if (!res.ok) { alert(data.error || 'Action failed'); return; }
+  if (data.view) { match = data.view; renderHeader(); renderGame(true); }
+}
+
+function renderHeader() {
+  document.getElementById('gEmoji').textContent = match.emoji;
+  document.getElementById('gTitle').textContent = `3P ${match.gameName}: ${match.p1.displayName} vs ${match.p2.displayName} vs ${match.p3.displayName}`;
+  document.getElementById('wagerPill').textContent = `Wager: ${match.wager} (Winner: +${match.wager * 2})`;
+  const cc = match.canClaim || { p1: true, p2: true, p3: true };
+  ['p1', 'p2', 'p3'].forEach((r, idx) => {
+    const btn = document.getElementById('btnP' + (idx + 1));
+    btn.textContent = `I am ${match[r].displayName}`;
+    btn.classList.toggle('active', role === r);
+    btn.style.display = (urlToken && ROLES.includes(role)) ? 'none' : (cc[r] ? 'inline-block' : 'none');
+  });
+  document.getElementById('btnSpec').style.display = (urlToken && ROLES.includes(role)) ? 'none' : 'inline-block';
+  document.getElementById('btnSpec').classList.toggle('active', role === 'spectator');
+  document.getElementById('seatPrompt').textContent = (urlToken && ROLES.includes(role))
+    ? `🔒 Private Link — Playing as ${match[role].displayName}`
+    : (!cc.p1 && !cc.p2 && !cc.p3 ? '👀 Live Spectate Mode' : '👀 Spectate or claim your seat:');
+
+  const b = document.getElementById('resultBanner');
+  if (match.status === 'done' && match.result) {
+    const r = match.result;
+    b.style.display = 'block';
+    b.innerHTML = `<h2>${r.winnerNames && r.winnerNames.length ? `🏆 ${r.winnerNames.join(' & ')} WON +${r.payout} SOCIAL CREDIT!` : '🤝 3-WAY TIE!'}</h2>
+      <p class="muted">${r.summary}</p><a href="/social-credit">View Live Leaderboard →</a>`;
+  } else b.style.display = 'none';
+}
+
+function renderGame(force = false) {
+  const sig = JSON.stringify({ role, status: match.status, state: match.state });
+  if (!force && sig === lastKey && match.game !== 'crash3') return;
+  lastKey = sig;
+  const a = document.getElementById('arena');
+  const g = match.game;
+  if (g === 'standoff') renderStandoff(a);
+  else if (g === 'hotpotato') renderHotPotato(a);
+  else if (g === 'uno') renderUno(a);
+  else if (g === 'russian') renderRussian(a);
+  else if (g === 'auction') renderAuction(a);
+  else if (g === 'liarsdice') renderLiarsDice(a);
+  else if (g === 'heist') renderHeist(a);
+  else if (g === 'trivia') renderTrivia(a);
+  else if (g === 'crash3') renderCrash3(a);
+  else if (g === 'plinko3') renderPlinko3(a);
+}
+
+/* 1. MEXICAN STANDOFF */
+function renderStandoff(a) {
+  const s = match.state;
+  const cards = ROLES.map(r => {
+    const alive = s.alive[r];
+    const pk = s.picks[r];
+    const bdg = !alive ? '<span class="badge bad">ELIMINATED 💀</span>' : (pk ? '<span class="badge ok">Locked ✓</span>' : '<span class="badge gold">Aiming...</span>');
+    return `<div class="panel ${role === r ? 'me' : ''} ${!alive ? 'dead' : ''}"><div class="panel-head"><span>${match[r].displayName}</span>${bdg}</div></div>`;
+  }).join('');
+  let ctrl = '';
+  if (match.status === 'playing' && ROLES.includes(role) && s.alive[role] && !s.picks[role]) {
+    const targets = ROLES.filter(r => r !== role && s.alive[r]);
+    ctrl = `<div class="controls">
+      ${targets.map(t => `<button class="btn-red" onclick="sendAction({action:'pick',choice:'${t}'})">🔫 Shoot ${match[t].displayName}</button>`).join('')}
+      <button class="btn-primary" ${s.lastShielded[role] ? 'disabled' : ''} onclick="sendAction({action:'pick',choice:'shield'})">🛡️ Shield ${s.lastShielded[role] ? '(Cooldown)' : ''}</button>
+    </div>`;
+  }
+  a.innerHTML = `<div style="text-align:center;font-weight:800;margin-bottom:10px">🤠 Round ${s.round} — Pick your move secretly!</div>
+    <div class="tri-grid">${cards}</div>${ctrl}
+    <div class="log-box">${s.history.slice().reverse().map(l => `<div class="log-line">${l}</div>`).join('')}</div>`;
+}
+
+/* 2. LIVE BOMB PASS (HOT POTATO) */
+function renderHotPotato(a) {
+  const s = match.state;
+  const started = s.ready.p1 && s.ready.p2 && s.ready.p3;
+  const cards = ROLES.map(r => {
+    const alive = s.alive[r];
+    const hasBomb = started && alive && s.holder === r;
+    const bdg = !alive ? '<span class="badge bad">BLOWN UP 💥</span>' : hasBomb ? '<span class="badge bad">💣 HOLDING BOMB!</span>' : (s.ready[r] ? '<span class="badge ok">Safe</span>' : '<span class="badge">Not Ready</span>');
+    return `<div class="panel ${role === r ? 'me' : ''} ${!alive ? 'dead' : ''} ${hasBomb ? 'active-turn' : ''}">
+      <div class="panel-head"><span>${match[r].displayName}</span>${bdg}</div>
+      ${hasBomb ? '<div class="big-num">💣🔥</div>' : ''}
+    </div>`;
+  }).join('');
+  let ctrl = '';
+  if (match.status === 'playing' && ROLES.includes(role)) {
+    if (!started && !s.ready[role]) ctrl = `<div class="controls"><button class="btn-green" onclick="sendAction({action:'ready'})">💣 I'm Ready!</button></div>`;
+    else if (started && s.alive[role] && s.holder === role) {
+      const others = ROLES.filter(r => r !== role && s.alive[r]);
+      ctrl = `<div class="controls">${others.map(t => `<button class="btn-red" style="font-size:1.1rem;padding:12px 22px" onclick="sendAction({action:'pass',to:'${t}'})">🔥 PASS BOMB TO ${match[t].displayName}!</button>`).join('')}</div>`;
+    }
+  }
+  a.innerHTML = `<div style="text-align:center;font-weight:800;margin-bottom:10px">Round ${s.round} • Passes: ${s.passCount} (Hidden fuse — don't get caught holding it!)</div>
+    <div class="tri-grid">${cards}</div>${ctrl}
+    <div class="log-box">${s.history.slice().reverse().map(l => `<div class="log-line">${l}</div>`).join('')}</div>`;
+}
+
+/* 3. 3-PLAYER CHAOS CARDS (UNO-LITE) */
+function renderUno(a) {
+  const s = match.state;
+  const top = s.discard[s.discard.length - 1];
+  const turnRole = ROLES[s.turn];
+  const myTurn = role === turnRole && match.status === 'playing';
+  const cards = ROLES.map(r => `<div class="panel ${role === r ? 'me' : ''} ${turnRole === r ? 'active-turn' : ''}">
+    <div class="panel-head"><span>${match[r].displayName}</span><span class="badge ${turnRole === r ? 'gold' : ''}">${s.hands[r].length} cards</span></div>
+  </div>`).join('');
+  let myHandHtml = '';
+  if (ROLES.includes(role)) {
+    myHandHtml = `<div style="text-align:center;margin-top:14px">
+      <div class="muted" style="margin-bottom:6px">${myTurn ? '⚡ YOUR TURN! Click a matching card or Draw:' : `Waiting for ${match[turnRole].displayName}...`}</div>
+      <div>${s.hands[role].map((c, i) => `<div class="uno-card uno-${c.color}" onclick="${myTurn ? `playUnoCard(${i},'${c.color}')` : ''}">${c.val}</div>`).join('')}</div>
+      ${myTurn ? `<div class="controls"><button class="btn-primary" onclick="sendAction({action:'draw'})">🃏 Draw Card</button></div>` : ''}
+    </div>`;
+  }
+  a.innerHTML = `<div class="tri-grid">${cards}</div>
+    <div style="text-align:center;margin:14px 0">
+      <div class="muted">${s.lastMove} • Active Color: <strong style="text-transform:uppercase">${s.activeColor}</strong></div>
+      <div style="margin-top:8px"><div class="uno-card uno-${top.color}">${top.val}</div></div>
+    </div>${myHandHtml}`;
+}
+window.playUnoCard = (idx, color) => {
+  if (color === 'wild') {
+    const pick = prompt('Pick color: red, blue, green, or yellow', 'red');
+    if (!pick) return;
+    sendAction({ action: 'play', index: idx, color: pick.trim().toLowerCase() });
+  } else sendAction({ action: 'play', index: idx });
+};
+
+/* 4. RUSSIAN ROULETTE */
+function renderRussian(a) {
+  const s = match.state;
+  const turnRole = ROLES[s.turn];
+  const myTurn = role === turnRole && s.alive[role] && match.status === 'playing';
+  const cards = ROLES.map(r => `<div class="panel ${role === r ? 'me' : ''} ${!s.alive[r] ? 'dead' : ''} ${turnRole === r ? 'active-turn' : ''}">
+    <div class="panel-head"><span>${match[r].displayName}</span><span class="badge ${!s.alive[r] ? 'bad' : turnRole === r ? 'gold' : 'ok'}">${!s.alive[r] ? 'ELIMINATED 💀' : turnRole === r ? '🔫 HOLDING GUN' : 'Alive'}</span></div>
+  </div>`).join('');
+  a.innerHTML = `<div class="tri-grid">${cards}</div>
+    <div style="text-align:center;margin:14px 0">
+      <div class="big-num">🔫 Chamber ${s.chamber + 1} / 6</div>
+      ${myTurn ? `<div class="controls">
+        <button class="btn-red" onclick="sendAction({action:'pull'})">🔫 Pull Trigger</button>
+        <button class="btn-gold" ${s.spunUsed[role] ? 'disabled' : ''} onclick="sendAction({action:'spin'})">🔄 Spin & Pull ${s.spunUsed[role] ? '(Used)' : '(1 left)'}</button>
+      </div>` : `<div class="muted" style="margin-top:8px">Waiting for ${match[turnRole].displayName}...</div>`}
+    </div>
+    <div class="log-box">${s.history.slice().reverse().map(l => `<div class="log-line">${l}</div>`).join('')}</div>`;
+}
+
+/* 5. BLIND AUCTION */
+function renderAuction(a) {
+  const s = match.state;
+  const prize = s.prizes[s.round - 1] || 1;
+  const cards = ROLES.map(r => `<div class="panel ${role === r ? 'me' : ''}">
+    <div class="panel-head"><span>${match[r].displayName}</span><span class="badge gold">${s.stars[r]}⭐ • ${s.chips[r]}g</span></div>
+    <div class="muted">${s.bids[r] !== null ? 'Bid Locked ✓' : 'Bidding...'}</div>
+  </div>`).join('');
+  const canBid = ROLES.includes(role) && s.bids[role] === null && match.status === 'playing';
+  a.innerHTML = `<div style="text-align:center;font-weight:800;margin-bottom:10px">💰 Round ${s.round}/3 — Bidding for ${prize} ⭐ (Highest unique bid wins!)</div>
+    <div class="tri-grid">${cards}</div>
+    ${canBid ? `<div class="controls">
+      <input id="aucInp" type="number" min="0" max="${s.chips[role]}" value="20" />
+      <button class="btn-gold" onclick="sendAction({action:'bid',amount:Number(document.getElementById('aucInp').value)})">💰 Lock Secret Bid</button>
+    </div>` : ''}
+    <div class="log-box">${s.history.slice().reverse().map(l => `<div class="log-line">${l}</div>`).join('')}</div>`;
+}
+
+/* 6. LIAR'S DICE */
+function renderLiarsDice(a) {
+  const s = match.state;
+  const turnRole = ROLES[s.turn];
+  const myTurn = role === turnRole && s.lives[role] > 0 && match.status === 'playing';
+  const cards = ROLES.map(r => `<div class="panel ${role === r ? 'me' : ''} ${s.lives[r] <= 0 ? 'dead' : ''} ${turnRole === r ? 'active-turn' : ''}">
+    <div class="panel-head"><span>${match[r].displayName}</span><span class="badge ${s.lives[r] <= 0 ? 'bad' : 'ok'}">${'❤️'.repeat(Math.max(0, s.lives[r])) || 'OUT'}</span></div>
+    <div style="font-size:1.4rem;font-weight:900">${s.dice[r].map(d => d === 0 ? '❓' : `🎲${d}`).join(' ')}</div>
+  </div>`).join('');
+  const curBidTxt = s.currentBid ? `Current Bid: <strong>${s.currentBid.qty} × ${s.currentBid.face}s</strong> (by ${match[s.currentBid.by].displayName})` : 'No bid yet — make the opening bid!';
+  a.innerHTML = `<div class="tri-grid">${cards}</div>
+    <div style="text-align:center;margin:14px 0">
+      <div>${curBidTxt}</div>
+      ${s.lastReveal ? `<div class="muted" style="margin-top:6px;color:#fde68a">${s.lastReveal}</div>` : ''}
+      ${myTurn ? `<div class="controls">
+        <select id="ldQty">${[1,2,3,4,5,6,7,8,9].map(n => `<option value="${n}">${n} dice</option>`).join('')}</select>
+        <select id="ldFace">${[1,2,3,4,5,6].map(n => `<option value="${n}">Face ${n}</option>`).join('')}</select>
+        <button class="btn-primary" onclick="sendAction({action:'bid',qty:Number(document.getElementById('ldQty').value),face:Number(document.getElementById('ldFace').value)})">Raise Bid</button>
+        ${s.currentBid ? `<button class="btn-red" onclick="sendAction({action:'liar'})">🚨 CALL LIAR!</button>` : ''}
+      </div>` : ''}
+    </div>`;
+}
+
+/* 7. VAULT HEIST */
+function renderHeist(a) {
+  const s = match.state;
+  const cards = ROLES.map(r => `<div class="panel ${role === r ? 'me' : ''}">
+    <div class="panel-head"><span>${match[r].displayName}</span><span class="badge gold">${s.gold[r]} bars</span></div>
+    <div class="muted">${s.picks[r] ? 'Locked ✓' : 'Deciding...'}</div>
+  </div>`).join('');
+  const canPick = ROLES.includes(role) && !s.picks[role] && match.status === 'playing';
+  a.innerHTML = `<div style="text-align:center;font-weight:800;margin-bottom:10px">🤝 Round ${s.round}/3 — 12-Bar Vault (Solo Steal=12, 2+ Steal=0, Guard=3, Split=share!)</div>
+    <div class="tri-grid">${cards}</div>
+    ${canPick ? `<div class="controls">
+      <button class="btn-green" onclick="sendAction({action:'pick',choice:'split'})">🤝 Split</button>
+      <button class="btn-red" onclick="sendAction({action:'pick',choice:'steal'})">🗡️ Steal All</button>
+      <button class="btn-primary" onclick="sendAction({action:'pick',choice:'guard'})">🛡️ Guard (+3)</button>
+    </div>` : ''}
+    <div class="log-box">${s.history.slice().reverse().map(l => `<div class="log-line">${l}</div>`).join('')}</div>`;
+}
+
+/* 8. SPEED TRIVIA */
+function renderTrivia(a) {
+  const s = match.state;
+  const q = s.questions[s.index];
+  const cards = ROLES.map(r => `<div class="panel ${role === r ? 'me' : ''}">
+    <div class="panel-head"><span>${match[r].displayName}</span><span class="badge gold">${s.scores[r]} pts</span></div>
+    <div class="muted">${s.answers[r] !== null ? 'Answered ✓' : 'Thinking...'}</div>
+  </div>`).join('');
+  const canAns = ROLES.includes(role) && s.answers[role] === null && match.status === 'playing' && q;
+  a.innerHTML = `<div class="tri-grid">${cards}</div>
+    ${q ? `<div style="text-align:center;margin:16px 0">
+      <div class="muted">Question ${s.index + 1} / ${s.questions.length}</div>
+      <div style="font-size:1.25rem;font-weight:800;margin:8px 0">${q.q}</div>
+      ${canAns ? `<div class="controls">${q.opts.map((o, i) => `<button class="btn-primary" onclick="sendAction({action:'answer',option:${i}})">${o}</button>`).join('')}</div>` : ''}
+    </div>` : ''}
+    <div class="log-box">${s.history.slice().reverse().map(l => `<div class="log-line">${l}</div>`).join('')}</div>`;
+}
+
+/* 9. 3-PLAYER SHARED ROCKET CRASH (DOM-preserving!) */
+function renderCrash3(a) {
+  const s = match.state;
+  const nowServer = Date.now() + serverOffset;
+  let mult = 1.0, phase = 'waiting';
+  if (match.status === 'done') { phase = 'done'; mult = s.crashPoint || 1.0; }
+  else if (s.launchAt) {
+    if (nowServer < s.launchAt) phase = 'countdown';
+    else { phase = 'flying'; mult = Math.exp(0.18 * ((nowServer - s.launchAt) / 1000)); }
+  }
+  const st = (r) => s[r].cashedAt ? `<span class="badge ok">${s[r].cashedAt}x</span>` : s[r].busted ? '<span class="badge bad">BOOM 💥</span>' : s.launchAt ? '<span class="badge gold">Riding 🚀</span>' : (s.ready[r] ? '<span class="badge ok">Ready ✓</span>' : '<span class="badge">Waiting</span>');
+  if (!document.getElementById('c3Mult')) {
+    a.innerHTML = `<div style="text-align:center">
+      <div id="c3Mult" class="big-num"></div>
+      <div class="controls"><button id="c3Ready" class="btn-green" style="display:none">🚀 Ready</button><button id="c3Cash" class="btn-gold" style="display:none;font-size:1.15rem;padding:12px 26px">💰 CASH OUT</button></div>
+    </div>
+    <div class="tri-grid" style="margin-top:12px">
+      ${ROLES.map(r => `<div class="panel" id="c3_${r}"><div class="panel-head"><span>${match[r].displayName}</span><span id="c3_s_${r}"></span></div></div>`).join('')}
+    </div>`;
+    document.getElementById('c3Ready').onclick = () => sendAction({ action: 'ready' });
+    const doCash = () => { if (crash3CashSent) return; crash3CashSent = true; document.getElementById('c3Cash').disabled = true; sendAction({ action: 'cashout' }); };
+    document.getElementById('c3Cash').onpointerdown = doCash;
+    document.getElementById('c3Cash').onclick = doCash;
+  }
+  const el = document.getElementById('c3Mult');
+  el.style.color = phase === 'done' ? '#ef4444' : phase === 'flying' ? '#4ade80' : '#f59e0b';
+  el.textContent = phase === 'waiting' ? '🚀 WAITING FOR ALL 3' : phase === 'countdown' ? '⏳ LAUNCHING...' : phase === 'done' ? `💥 CRASHED @ ${mult.toFixed(2)}x` : `🚀 ${mult.toFixed(2)}x`;
+  const isP = ROLES.includes(role) && match.status === 'playing';
+  document.getElementById('c3Ready').style.display = (isP && !s.launchAt && !s.ready[role]) ? 'inline-block' : 'none';
+  const cb = document.getElementById('c3Cash');
+  cb.style.display = (isP && phase === 'flying' && !s[role].cashedAt && !s[role].busted) ? 'inline-block' : 'none';
+  cb.textContent = `💰 CASH OUT (${mult.toFixed(2)}x)`;
+  ROLES.forEach(r => { document.getElementById('c3_' + r).classList.toggle('me', role === r); document.getElementById('c3_s_' + r).innerHTML = st(r); });
+  if (phase === 'flying' || phase === 'countdown') { cancelAnimationFrame(rafId); rafId = requestAnimationFrame(() => renderCrash3(a)); }
+}
+
+/* 10. 3-WAY PLINKO ROYALE */
+function drawPlinko3(cid, pathArr, prog, finalB) {
+  const cv = document.getElementById(cid); if (!cv) return;
+  const ctx = cv.getContext('2d'), W = cv.width, H = cv.height;
+  ctx.clearRect(0, 0, W, H);
+  const startY = 24, rowGap = 25, pegGap = 26;
+  ctx.fillStyle = '#94a3b8';
+  for (let r = 0; r < 8; r++) {
+    const cnt = r + 3, sx = (W - (cnt - 1) * pegGap) / 2;
+    for (let c = 0; c < cnt; c++) { ctx.beginPath(); ctx.arc(sx + c * pegGap, startY + r * rowGap, 3, 0, Math.PI * 2); ctx.fill(); }
+  }
+  const bw = W / PLINKO_BUCKETS.length;
+  PLINKO_BUCKETS.forEach((m, i) => {
+    const act = finalB === i && prog >= 1;
+    ctx.fillStyle = act ? '#f59e0b' : (m >= 2 ? '#1e3a8a' : '#1e293b');
+    ctx.fillRect(i * bw + 1, H - 26, bw - 2, 22);
+    ctx.fillStyle = act ? '#000' : '#fff'; ctx.font = 'bold 10px system-ui'; ctx.textAlign = 'center';
+    ctx.fillText(m + 'x', i * bw + bw / 2, H - 11);
+  });
+  if (pathArr) {
+    const exact = Math.min(8, prog * 8), step = Math.floor(exact), frac = exact - step;
+    let rc = 0; for (let i = 0; i < step; i++) rc += pathArr[i];
+    const xAt = (row, c) => W / 2 + (c - row / 2) * pegGap;
+    let bx = xAt(step, rc), by = startY - 10 + step * rowGap;
+    if (step < 8) {
+      bx += (xAt(step + 1, rc + pathArr[step]) - bx) * frac;
+      by += rowGap * frac - Math.sin(frac * Math.PI) * 6;
+    } else by = H - 32;
+    ctx.fillStyle = '#f43f5e'; ctx.beginPath(); ctx.arc(bx, by, 6, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+function renderPlinko3(a) {
+  const s = match.state;
+  if (plinko3Anim.round !== s.round) plinko3Anim = { round: s.round, p1: null, p2: null, p3: null };
+  if (!document.getElementById('p3_cv_p1')) {
+    a.innerHTML = `<div id="p3Redo" style="text-align:center;color:#fde68a;font-weight:800;margin-bottom:8px"></div>
+    <div class="tri-grid">${ROLES.map(r => `<div class="panel" id="p3_w_${r}">
+      <div class="panel-head"><span>${match[r].displayName}</span><span class="badge" id="p3_b_${r}">Ready</span></div>
+      <canvas id="p3_cv_${r}" width="265" height="260"></canvas>
+      <div class="controls" id="p3_c_${r}"></div>
+    </div>`).join('')}</div>`;
+  }
+  document.getElementById('p3Redo').textContent = s.lastTieMessage ? `🔁 ${s.lastTieMessage}` : '';
+  ROLES.forEach(r => {
+    const p = s[r];
+    document.getElementById('p3_w_' + r).classList.toggle('me', role === r);
+    const b = document.getElementById('p3_b_' + r), c = document.getElementById('p3_c_' + r);
+    if (p.dropped) {
+      b.textContent = `${p.mult}x`; b.className = 'badge gold'; c.innerHTML = '';
+      if (!plinko3Anim[r]) plinko3Anim[r] = { start: performance.now() };
+      const anim = () => {
+        const prog = Math.min(1, (performance.now() - plinko3Anim[r].start) / 1300);
+        drawPlinko3('p3_cv_' + r, p.path, prog, p.bucketIdx);
+        if (prog < 1) requestAnimationFrame(anim);
+      };
+      anim();
+    } else {
+      b.textContent = 'Ready'; b.className = 'badge';
+      drawPlinko3('p3_cv_' + r, null, 0, -1);
+      c.innerHTML = (role === r && match.status === 'playing') ? `<button class="btn-primary" onclick="sendAction({action:'drop'})">🔴 Drop Ball</button>` : '';
+    }
+  });
+}
+
+fetchState();
+setInterval(fetchState, 600);
+</script>
+</body>
+</html>

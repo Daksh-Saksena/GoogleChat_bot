@@ -17,6 +17,7 @@ path = require 'node:path'
 } = require './social_credit'
 { finishArcadeSession, getArcadeSession } = require './arcade_games'
 { getVersusMatchView, submitVersusAction } = require './versus_games'
+{ getPartyMatchView, submitPartyAction } = require './party_games'
 
 PUBLIC_DIR = path.resolve __dirname, '..', '..', 'public'
 SOURCE_SPACE = process.env.SOURCE_SPACE ? 'spaces/AAQAwjqNQNY'
@@ -71,6 +72,37 @@ handleSocialCreditRequest = (request, response, stateFile, api = null) ->
     catch error
       response.writeHead 404, 'Content-Type': 'text/plain'
       response.end 'Not found\n'
+    return true
+
+  if request.method is 'GET' and /^\/party\/[^/]+$/.test pathname
+    await sendHtml response, path.join(PUBLIC_DIR, 'party.html')
+    return true
+
+  if request.method is 'GET' and m = pathname.match /^\/api\/party\/([^/]+)$/
+    role = url.searchParams.get('role') ? 'spectator'
+    token = url.searchParams.get('token') ? null
+    view = getPartyMatchView decodeURIComponent(m[1]), role, undefined, stateFile, Date.now(), token
+    unless view
+      sendJson response, 404, { error: '3-player match not found or expired.' }
+      return true
+    sendJson response, 200, view
+    return true
+
+  if request.method is 'POST' and m = pathname.match /^\/api\/party\/([^/]+)\/action$/
+    try
+      payload = await readJsonBody request
+      res = submitPartyAction decodeURIComponent(m[1]), payload?.role, payload, undefined, stateFile
+      if res.settledNow and api and res.match?.result
+        r = res.match.result
+        msgText =
+          if not r.winnerNames or r.winnerNames.length is 0
+            "#{res.match.emoji} 🎉 **3P #{res.match.gameName}** TIE! #{r.summary} (0 Social Credit changed)"
+          else
+            "#{res.match.emoji} 🎉 **3P #{res.match.gameName}**: #{r.summary} — 🏆 #{r.winnerNames.join(' & ')} won +#{r.payout} Social Credit!"
+        await api.request('create_message', { parent: SOURCE_SPACE, body: { text: msgText } }).catch -> null
+      sendJson response, 200, { ok: true, view: res.view }
+    catch error
+      sendJson response, 400, { error: error.message }
     return true
 
   if request.method is 'GET' and /^\/versus\/[^/]+$/.test pathname

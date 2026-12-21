@@ -13,6 +13,7 @@
 } = require './social_credit'
 { parsePlayCommand } = require './arcade_games'
 { parseVersusCommand } = require './versus_games'
+{ parsePartyCommand } = require './party_games'
 
 parseSemiUsefulRequest = (text) ->
   match = String(text ? '').match /^\s*@?sonny\s+semi[- ]?useful\b[\s,:-]*/i
@@ -102,6 +103,10 @@ routeMessage = (message, messages = [], state = {}) ->
 
     if parseGamesHelpCommand message
       return { type: 'games_help' }
+
+    partyCmd = parsePartyCommand message, state
+    if partyCmd
+      return Object.assign { type: 'play_party' }, partyCmd
 
     versusCmd = parseVersusCommand message, state
     if versusCmd
