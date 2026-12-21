@@ -89,6 +89,16 @@ test 'parseSocialCreditCommand recognizes force for good and bad boy commands', 
   reallyBad = parseSocialCreditCommand text: '@Eshant is a really bad boy -- force'
   strictEqual reallyBad.force, false
 
+test 'parseSocialCreditCommand recognizes nuke commands and standalone force alias', ->
+  nuke = parseSocialCreditCommand text: '@Eshant --nuke 10'
+  strictEqual nuke.kind, 'nuke'
+  strictEqual nuke.forceExponent, '10'
+  strictEqual nuke.target.userId, 'users/106475513799107614379'
+
+  forceAlias = parseSocialCreditCommand text: '@Eshant --force 100'
+  strictEqual forceAlias.kind, 'nuke'
+  strictEqual forceAlias.forceExponent, '100'
+
 test 'applySocialCreditChange updates score by random 0 to 100 and formats reply', ->
   stateFile = makeTempStateFile()
   target = { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
@@ -183,6 +193,29 @@ test 'arbitrarily large force exponents use scientific notation and persist', ->
   strictEqual leaderboard.find((entry) -> entry.userId is target.userId).score, "-1.0000000000e+#{exponent}"
   strictEqual history.length, 2
 
+test 'nuke raises the current score while preserving its sign', ->
+  stateFile = makeTempStateFile()
+  target = { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
+
+  applySocialCreditChange target, 'good', 'Daksh', (-> 0.5), stateFile
+  positiveNuke = applySocialCreditChange target, 'nuke', 'Daksh', Math.random, stateFile, null, '10'
+  strictEqual positiveNuke.newScore, '9.7656250000e+16'
+  ok formatSocialCreditReply(positiveNuke).includes('raised to the power of 10')
+
+  negativeTarget = { userId: 'users/108674968642475738151', displayName: 'Daksh Saksena' }
+  applySocialCreditChange negativeTarget, 'bad', 'Arpith', (-> 0.5), stateFile
+  negativeNuke = applySocialCreditChange negativeTarget, 'nuke', 'Arpith', Math.random, stateFile, null, '2'
+  strictEqual negativeNuke.newScore, '-2.5000000000e+3'
+  strictEqual negativeNuke.delta, '-2.4500000000e+3'
+
+test 'nuke supports very large powers of an existing scientific score', ->
+  stateFile = makeTempStateFile()
+  target = { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
+
+  applySocialCreditChange target, 'good', 'Daksh', (-> 0.1), stateFile, null, '1000000'
+  event = applySocialCreditChange target, 'nuke', 'Daksh', Math.random, stateFile, null, '1000'
+  strictEqual event.newScore, '1.0000000000e+1000000000'
+
 test 'routeMessage routes @Name IS A BAD BOY without mentioning Sonny', ->
   action = routeMessage(
     text: '@Eshant IS A BAD BOY'
@@ -212,6 +245,15 @@ test 'routeMessage parses the selected force exponent for good boy commands', ->
   strictEqual action.type, 'social_credit'
   strictEqual action.force, true
   strictEqual action.forceExponent, '100'
+
+test 'routeMessage routes target-only nuke commands', ->
+  action = routeMessage(
+    text: '@Eshant --nuke 1000'
+    sender: email: 'dakshsaksena2011@gmail.com'
+  , [], { botEmail: 'bot@example.com', sleeping: false })
+  strictEqual action.type, 'social_credit'
+  strictEqual action.kind, 'nuke'
+  strictEqual action.forceExponent, '1000'
 
 test 'handleSocialCreditRequest serves /social-credit and /api/social-credit', ->
   stateFile = makeTempStateFile()

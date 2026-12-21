@@ -123,20 +123,50 @@ log10Scaled = (base, precision) ->
   lnTen = lnRatioScaled(1, 9, scale) + BigInt(3) * lnTwo
   lnBase * scale / lnTen
 
+log10DecimalScaled = (value, precision) ->
+  scale = BigInt("1#{'0'.repeat(precision)}")
+  twoPower = SCORE_SCALE
+  binaryExponent = 0
+  while twoPower * BigInt(2) <= value.units
+    twoPower *= BigInt(2)
+    binaryExponent += 1
+  lnTwo = lnRatioScaled 1, 3, scale
+  lnMantissa = lnRatioScaled(value.units - twoPower, value.units + twoPower, scale) + BigInt(binaryExponent) * lnTwo
+  lnTen = lnRatioScaled(1, 9, scale) + BigInt(3) * lnTwo
+  value.exponent * scale + lnMantissa * scale / lnTen
+
+decimalPowerFromLog = (scaledLog, exponent, precision, sign) ->
+  logScale = BigInt("1#{'0'.repeat(precision)}")
+  scaledPower = scaledLog * exponent
+  powerExponent = scaledPower / logScale
+  remainder = scaledPower % logScale
+  if remainder < BigInt(0)
+    powerExponent -= BigInt(1)
+    remainder += logScale
+  fractionDigits = remainder.toString().padStart(precision, '0').slice(0, 16)
+  mantissa = Math.pow(10, Number("0.#{fractionDigits}"))
+  units = BigInt(Math.round(mantissa * Number(SCORE_SCALE)))
+  decimalFromParts sign, units, powerExponent
+
 powerDecimal = (base, exponent, sign) ->
   return zeroDecimal() if base is 0 and exponent > BigInt(0)
   return decimalFromParts(sign, SCORE_SCALE, BigInt(0)) if exponent is BigInt(0)
   return decimalFromParts(sign, SCORE_SCALE, BigInt(0)) if base is 1
   precision = exponent.toString().length + 15
-  logScale = BigInt("1#{'0'.repeat(precision)}")
   scaledLog = log10Scaled base, precision
-  scaledPower = scaledLog * exponent
-  powerExponent = scaledPower / logScale
-  remainder = scaledPower % logScale
-  fractionDigits = remainder.toString().padStart(precision, '0').slice(0, 16)
-  mantissa = Math.pow(10, Number("0.#{fractionDigits}"))
-  units = BigInt(Math.round(mantissa * Number(SCORE_SCALE)))
-  decimalFromParts sign, units, powerExponent
+  decimalPowerFromLog scaledLog, exponent, precision, sign
+
+powerDecimalFromDecimal = (value, exponent) ->
+  return zeroDecimal() if value.sign is 0
+  return decimalFromParts(value.sign, SCORE_SCALE, BigInt(0)) if exponent is BigInt(0)
+  precision = exponent.toString().length + 15
+  scaledLog = log10DecimalScaled value, precision
+  decimalPowerFromLog scaledLog, exponent, precision, value.sign
+
+negateDecimal = (value) ->
+  sign: -value.sign
+  units: value.units
+  exponent: value.exponent
 
 CANONICAL_MEMBERS = [
   { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
@@ -213,13 +243,22 @@ extractTaggedTarget = (message, botEmail = '', botName = '') ->
 parseSocialCreditCommand = (message, state = {}) ->
   text = String(message?.text ? '')
   kindMatch = text.match /\bis\s+a\s+(really\s+bad|bad|good)\s+boy\b/i
-  return null unless kindMatch
-
+  nukeMatch = text.match /--\s*nuke\b(?:\s+([^\s]+))?/i
+  forceMatch = text.match /--\s*force\b(?:\s+([^\s]+))?/i
+  return null unless kindMatch or nukeMatch or forceMatch
   target = extractTaggedTarget message, state.botEmail, state.botName
   return null unless target
 
+  if nukeMatch or (not kindMatch and forceMatch)
+    exponentMatch = nukeMatch ? forceMatch
+    return {
+      kind: 'nuke'
+      target
+      force: true
+      forceExponent: String(exponentMatch[1] ? DEFAULT_FORCE_EXPONENT)
+    }
+
   rawKind = kindMatch[1].toLowerCase().replace(/\s+/g, '_')
-  forceMatch = text.match /--\s*force(?:\s+([^\s]+))?/i
   force = rawKind isnt 'really_bad' and Boolean(forceMatch)
   {
     kind: rawKind
@@ -245,7 +284,7 @@ applySocialCreditChange = (target, kind, actorName = 'Someone', randomFn = Math.
   existing.displayName = target.displayName if target.displayName
 
   exponent = null
-  if forceExponent isnt null and kind in ['bad', 'good']
+  if (forceExponent isnt null or kind is 'nuke') and kind in ['bad', 'good', 'nuke']
     unless /^\d+$/.test(String(forceExponent))
       return
         error: 'invalid_force_exponent'
@@ -253,7 +292,11 @@ applySocialCreditChange = (target, kind, actorName = 'Someone', randomFn = Math.
         displayName: existing.displayName
     exponent = BigInt(String(forceExponent))
 
-  if kind is 'really_bad'
+  currentScore = parseDecimal(existing.score) ? zeroDecimal()
+  if kind is 'nuke'
+    newScoreValue = powerDecimalFromDecimal currentScore, exponent
+    deltaValue = addDecimals newScoreValue, negateDecimal(currentScore)
+  else if kind is 'really_bad'
     deltaValue = decimalFromNumber(-1000)
   else
     amount = Math.floor(randomFn() * 101)
@@ -262,7 +305,7 @@ applySocialCreditChange = (target, kind, actorName = 'Someone', randomFn = Math.
     else
       deltaValue = decimalFromNumber(if kind is 'bad' then -amount else amount)
 
-  newScoreValue = addDecimals existing.score, deltaValue
+  newScoreValue = addDecimals(currentScore, deltaValue) unless kind is 'nuke'
   delta = if exponent isnt null then decimalToScientific(deltaValue) else decimalToStoredValue(deltaValue)
   newScore = if exponent isnt null then decimalToScientific(newScoreValue) else decimalToStoredValue(newScoreValue)
   existing.score = newScore
@@ -275,6 +318,7 @@ applySocialCreditChange = (target, kind, actorName = 'Someone', randomFn = Math.
     kind: kind
     delta: delta
     newScore: newScore
+    forceExponent: if exponent isnt null then exponent.toString() else null
     actorName: actorName
     timestamp: new Date().toISOString()
 
@@ -288,6 +332,8 @@ formatSocialCreditReply = (event) ->
   mention = if event.userId.startsWith('users/') then "<#{event.userId}>" else event.displayName
   if event.error is 'invalid_force_exponent'
     return "#{mention}: force exponent must be a non-negative integer."
+  if event.kind is 'nuke'
+    return "#{mention}'s current social credit was raised to the power of #{event.forceExponent}. (Change: #{event.delta}; Total: #{event.newScore})"
   if event.kind is 'really_bad'
     "-1000 Social Credit! 🚨 #{mention} is a REALLY bad boy (Total: #{event.newScore})"
   else if event.kind is 'good'
