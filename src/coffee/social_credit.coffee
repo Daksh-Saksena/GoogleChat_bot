@@ -4,6 +4,8 @@ path = require 'node:path'
 
 DEFAULT_STATE_FILE = path.resolve 'social_credit.json'
 MAX_HISTORY_ITEMS = 50
+DEFAULT_FORCE_EXPONENT = 11
+MAX_FORCE_EXPONENT = 154
 
 CANONICAL_MEMBERS = [
   { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
@@ -86,10 +88,13 @@ parseSocialCreditCommand = (message, state = {}) ->
   return null unless target
 
   rawKind = kindMatch[1].toLowerCase().replace(/\s+/g, '_')
+  forceMatch = text.match /--\s*force(?:\s+([^\s]+))?/i
+  force = rawKind isnt 'really_bad' and Boolean(forceMatch)
   {
     kind: rawKind
     target
-    force: rawKind isnt 'really_bad' and /--\s*force\b/i.test(text)
+    force
+    forceExponent: if force then Number(forceMatch[1] ? DEFAULT_FORCE_EXPONENT) else null
   }
 
 resolveSenderId = (sender = {}) ->
@@ -98,7 +103,7 @@ resolveSenderId = (sender = {}) ->
   displayName = String(sender.displayName ? '').trim().toLowerCase()
   MEMBER_NAME_TO_USER_ID[displayName] ? null
 
-applySocialCreditChange = (target, kind, actorName = 'Someone', randomFn = Math.random, stateFile = DEFAULT_STATE_FILE, actorUserId = null, force = false) ->
+applySocialCreditChange = (target, kind, actorName = 'Someone', randomFn = Math.random, stateFile = DEFAULT_STATE_FILE, actorUserId = null, forceExponent = null) ->
   state = loadSocialCreditState stateFile
 
   existing = state.scores[target.userId] ? {
@@ -108,14 +113,30 @@ applySocialCreditChange = (target, kind, actorName = 'Someone', randomFn = Math.
   }
   existing.displayName = target.displayName if target.displayName
 
+  if forceExponent isnt null and kind in ['bad', 'good']
+    unless Number.isInteger(forceExponent) and forceExponent >= 1 and forceExponent <= MAX_FORCE_EXPONENT
+      return
+        error: 'invalid_force_exponent'
+        userId: target.userId
+        displayName: existing.displayName
+
   if kind is 'really_bad'
     delta = -1000
   else
     amount = Math.floor(randomFn() * 101)
     delta = if kind is 'bad' then -amount else amount
-    delta = Math.pow(delta, 11) if force and kind in ['bad', 'good']
+    if forceExponent isnt null and kind in ['bad', 'good']
+      magnitude = Math.pow(amount, forceExponent)
+      delta = if kind is 'bad' then -magnitude else magnitude
 
-  existing.score = (Number(existing.score) or 0) + delta
+  newScore = (Number(existing.score) or 0) + delta
+  if not Number.isFinite(delta) or not Number.isFinite(newScore)
+    return
+      error: 'score_overflow'
+      userId: target.userId
+      displayName: existing.displayName
+
+  existing.score = newScore
   state.scores[target.userId] = existing
 
   event =
@@ -136,6 +157,10 @@ applySocialCreditChange = (target, kind, actorName = 'Someone', randomFn = Math.
 
 formatSocialCreditReply = (event) ->
   mention = if event.userId.startsWith('users/') then "<#{event.userId}>" else event.displayName
+  if event.error is 'invalid_force_exponent'
+    return "#{mention}: force exponent must be an integer from 1 to #{MAX_FORCE_EXPONENT}."
+  if event.error is 'score_overflow'
+    return "#{mention}: that forced credit change would exceed the supported score range."
   if event.kind is 'really_bad'
     "-1000 Social Credit! 🚨 #{mention} is a REALLY bad boy (Total: #{event.newScore})"
   else if event.kind is 'good'

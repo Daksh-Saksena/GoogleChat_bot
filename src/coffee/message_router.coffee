@@ -88,6 +88,7 @@ routeMessage = (message, messages = [], state = {}) ->
         kind: socialCreditCmd.kind
         target: socialCreditCmd.target
         force: socialCreditCmd.force
+        forceExponent: socialCreditCmd.forceExponent
 
   return null unless mentioned
 

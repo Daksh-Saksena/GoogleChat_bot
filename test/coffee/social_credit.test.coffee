@@ -46,6 +46,7 @@ test 'parseSocialCreditCommand detects tagged GOOD BOY and BAD BOY', ->
       userId: 'users/106475513799107614379'
       displayName: 'Eshant Sonhar'
     force: false
+    forceExponent: null
 
   good = parseSocialCreditCommand
     text: '@Someone is a good boy'
@@ -64,19 +65,26 @@ test 'parseSocialCreditCommand detects tagged GOOD BOY and BAD BOY', ->
       userId: 'users/108674968642475738151'
       displayName: 'Daksh Saksena'
     force: false
+    forceExponent: null
 
   strictEqual parseSocialCreditCommand(text: 'he is a bad boy'), null
 
 test 'parseSocialCreditCommand recognizes force for good and bad boy commands', ->
-  forced = parseSocialCreditCommand text: '@Eshant is a bad boy -- force'
+  forced = parseSocialCreditCommand text: '@Eshant is a bad boy --force 10'
   strictEqual forced.kind, 'bad'
   strictEqual forced.force, true
+  strictEqual forced.forceExponent, 10
 
   regular = parseSocialCreditCommand text: '@Eshant is a bad boy'
   strictEqual regular.force, false
+  strictEqual regular.forceExponent, null
 
-  good = parseSocialCreditCommand text: '@Eshant is a good boy -- force'
+  defaultForce = parseSocialCreditCommand text: '@Eshant is a bad boy --force'
+  strictEqual defaultForce.forceExponent, 11
+
+  good = parseSocialCreditCommand text: '@Eshant is a good boy -- force 100'
   strictEqual good.force, true
+  strictEqual good.forceExponent, 100
 
   reallyBad = parseSocialCreditCommand text: '@Eshant is a really bad boy -- force'
   strictEqual reallyBad.force, false
@@ -128,24 +136,37 @@ test 'really bad boy deducts 1000 without restricting future social-credit chang
   strictEqual leaderboard.find((e) -> e.userId is target.userId).score, -950
   strictEqual leaderboard.find((e) -> e.userId is other.userId).score, 50
 
-test 'forced bad boy raises the random deduction to the eleventh power', ->
+test 'forced bad boy uses the selected power and stays negative for even exponents', ->
   stateFile = makeTempStateFile()
   target = { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
 
-  forcedEvent = applySocialCreditChange target, 'bad', 'Daksh', (-> 0.1), stateFile, null, true
-  strictEqual forcedEvent.delta, -100000000000
-  strictEqual forcedEvent.newScore, -100000000000
+  forcedEvent = applySocialCreditChange target, 'bad', 'Daksh', (-> 0.1), stateFile, null, 10
+  strictEqual forcedEvent.delta, -10000000000
+  strictEqual forcedEvent.newScore, -10000000000
 
   regularEvent = applySocialCreditChange target, 'bad', 'Daksh', (-> 0.1), stateFile
   strictEqual regularEvent.delta, -10
 
-test 'forced good boy raises the random credit gain to the eleventh power', ->
+  evenPowerEvent = applySocialCreditChange target, 'bad', 'Daksh', (-> 0.2), stateFile, null, 2
+  strictEqual evenPowerEvent.delta, -400
+
+test 'forced good boy uses the selected power', ->
   stateFile = makeTempStateFile()
   target = { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
 
-  event = applySocialCreditChange target, 'good', 'Daksh', (-> 0.1), stateFile, null, true
-  strictEqual event.delta, 100000000000
-  strictEqual event.newScore, 100000000000
+  event = applySocialCreditChange target, 'good', 'Daksh', (-> 0.1), stateFile, null, 100
+  strictEqual event.delta, 1e+100
+  strictEqual event.newScore, 1e+100
+
+test 'invalid force exponents are reported without changing score', ->
+  stateFile = makeTempStateFile()
+  target = { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
+
+  event = applySocialCreditChange target, 'bad', 'Daksh', (-> 0.5), stateFile, null, 155
+  ok formatSocialCreditReply(event).includes('integer from 1 to 154')
+  { leaderboard, history } = getSocialCreditLeaderboard stateFile
+  strictEqual leaderboard.find((entry) -> entry.userId is target.userId).score, 0
+  strictEqual history.length, 0
 
 test 'routeMessage routes @Name IS A BAD BOY without mentioning Sonny', ->
   action = routeMessage(
@@ -159,21 +180,23 @@ test 'routeMessage routes @Name IS A BAD BOY without mentioning Sonny', ->
   strictEqual action.kind, 'bad'
   strictEqual action.target.userId, 'users/106475513799107614379'
 
-test 'routeMessage passes the force flag for bad boy commands', ->
+test 'routeMessage parses the selected force exponent for bad boy commands', ->
   action = routeMessage(
-    text: '@Eshant is a bad boy -- force'
+    text: '@Eshant is a bad boy --force 10'
     sender: email: 'dakshsaksena2011@gmail.com'
   , [], { botEmail: 'bot@example.com', sleeping: false })
   strictEqual action.type, 'social_credit'
   strictEqual action.force, true
+  strictEqual action.forceExponent, 10
 
-test 'routeMessage passes the force flag for good boy commands', ->
+test 'routeMessage parses the selected force exponent for good boy commands', ->
   action = routeMessage(
-    text: '@Eshant is a good boy -- force'
+    text: '@Eshant is a good boy --force 100'
     sender: email: 'dakshsaksena2011@gmail.com'
   , [], { botEmail: 'bot@example.com', sleeping: false })
   strictEqual action.type, 'social_credit'
   strictEqual action.force, true
+  strictEqual action.forceExponent, 100
 
 test 'handleSocialCreditRequest serves /social-credit and /api/social-credit', ->
   stateFile = makeTempStateFile()
