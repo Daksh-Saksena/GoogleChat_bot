@@ -16,4 +16,5 @@ dist/
 *.o
 *.ppu
 *.exe
+social_credit.json
 

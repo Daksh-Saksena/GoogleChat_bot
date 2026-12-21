@@ -2,6 +2,7 @@
   isReplyToBot
 } = require './conversation_memory'
 { runBotRules } = require './perl_rules'
+{ parseSocialCreditCommand } = require './social_credit'
 
 parseSemiUsefulRequest = (text) ->
   match = String(text ? '').match /^\s*@?sonny\s+semi[- ]?useful\b[\s,:-]*/i
@@ -78,6 +79,14 @@ routeMessage = (message, messages = [], state = {}) ->
 
   if ruleMap.isSamAltmanDeactivationCommand
     return { type: 'mode_change', mode: 'lucy', text: 'ram altman disabled' }
+
+  unless state.sleeping
+    socialCreditCmd = parseSocialCreditCommand message, state
+    if socialCreditCmd
+      return
+        type: 'social_credit'
+        kind: socialCreditCmd.kind
+        target: socialCreditCmd.target
 
   return null unless mentioned
 

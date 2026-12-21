@@ -14,6 +14,7 @@ path = require 'node:path'
   run_useful_assistant
 } = require './useful_mode'
 { generateBoomerSlopPost } = require './boomer_slop'
+{ applySocialCreditChange, formatSocialCreditReply } = require './social_credit'
 { firstReplyMessage } = require './reply_formatting'
 { routeMessage } = require './message_router'
 
@@ -311,6 +312,10 @@ class BotRuntime
       when 'boomer_slop'
         text = await generateBoomerSlopPost @client, @model, (query) => @searchTenorGif(query)
         await @postReply text, message
+      when 'social_credit'
+        actorName = message.sender?.displayName ? 'Someone'
+        event = applySocialCreditChange action.target, action.kind, actorName, @random
+        await @postReply formatSocialCreditReply(event), message
       when 'semi_useful'
         [context, sender] = @getContext message, messages
         prompt = "Query from #{sender}: #{action.request}\n\nRecent group context:\n#{context}"
