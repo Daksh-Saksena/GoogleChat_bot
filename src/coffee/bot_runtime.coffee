@@ -17,7 +17,6 @@ path = require 'node:path'
 {
   MINIGAME_RULES_TEXT
   acceptFriendChallenge
-  acceptRpsChallenge
   acceptStockBet
   applySocialCreditChange
   applySocialCreditSteal
@@ -357,17 +356,9 @@ class BotRuntime
             challenge = createFriendChallenge { challengerId: userId, opponentId: action.target.userId, wager: action.wager }
             await @postReply "⚔️ <#{userId}> challenged <#{action.target.userId}> for #{challenge.wager} Social Credit! Say `accept duel` or `decline duel`.", message
           else if action.action is 'create_rps'
-            challenge = createRpsChallenge { challengerId: userId, opponentId: action.target.userId, move: action.move, wager: action.wager }
-            await @postReply "✂️ <#{userId}> challenged <#{action.target.userId}> to RPS for #{challenge.wager} Social Credit! <#{action.target.userId}>, reply `rps rock`, `rps paper`, or `rps scissors`!", message
-          else if action.action is 'accept_rps'
-            { challenges } = getSocialCreditLeaderboard()
-            mine = challenges.find((c) -> c.type is 'rps' and c.opponentId is userId) ? challenges.find((c) -> c.type is 'rps')
-            throw new Error 'No open RPS challenge to accept.' unless mine
-            r = acceptRpsChallenge mine.id, action.move
-            if r.tie
-              await @postReply "✂️ Tie! Both picked #{r.cMove} — 0 Social Credit changed.", message
-            else
-              await @postReply "✂️ #{r.challengerName} (#{r.cMove}) vs #{r.opponentName} (#{r.oMove})! #{r.winnerName} won +#{r.wager} Social Credit! (Total: #{r.winnerScore})", message
+            challenge = createRpsChallenge { challengerId: userId, opponentId: action.target.userId, wager: action.wager }
+            baseUrl = process.env.PUBLIC_URL ? 'https://tarkin-gupta-summarybot.onrender.com'
+            await @postReply "✂️ <#{userId}> challenged <#{action.target.userId}> to secret RPS for #{challenge.wager} Social Credit! Lock in your moves privately here: #{baseUrl}/rps/#{challenge.id}", message
           else if action.action is 'accept'
             { challenges } = getSocialCreditLeaderboard()
             mine = challenges.find((c) -> c.type isnt 'rps' and c.opponentId is userId) ? challenges.find((c) -> c.type isnt 'rps')

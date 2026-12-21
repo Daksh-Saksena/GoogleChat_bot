@@ -16,7 +16,7 @@ server = http.createServer (request, response) ->
     response.end 'Tarkin Gupta SummaryBot is running 24/7!\n'
     return
 
-  handleSocialCreditRequest(request, response)
+  handleSocialCreditRequest(request, response, undefined, api)
     .then (handled) ->
       return if handled or response.writableEnded
       response.writeHead 404, 'Content-Type': 'text/plain'

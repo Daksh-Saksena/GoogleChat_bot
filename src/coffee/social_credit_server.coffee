@@ -8,13 +8,16 @@ path = require 'node:path'
   cancelStockBet
   createFriendChallenge
   createStockBet
+  getRpsChallenge
   getSocialCreditLeaderboard
   playSocialCreditMinigame
   resetSocialCreditState
   settleStockBet
+  submitRpsMove
 } = require './social_credit'
 
 PUBLIC_DIR = path.resolve __dirname, '..', '..', 'public'
+SOURCE_SPACE = process.env.SOURCE_SPACE ? 'spaces/AAQAwjqNQNY'
 
 readJsonBody = (request) ->
   new Promise (resolve, reject) ->
@@ -52,9 +55,37 @@ sendHtml = (response, filePath) ->
     response.writeHead 404, 'Content-Type': 'text/plain'
     response.end 'Not found\n'
 
-handleSocialCreditRequest = (request, response, stateFile) ->
+handleSocialCreditRequest = (request, response, stateFile, api = null) ->
   url = new URL request.url, 'http://localhost'
   pathname = url.pathname
+
+  if request.method is 'GET' and /^\/rps\/[^/]+$/.test pathname
+    await sendHtml response, path.join(PUBLIC_DIR, 'rps.html')
+    return true
+
+  if request.method is 'GET' and m = pathname.match /^\/api\/rps\/([^/]+)$/
+    match = getRpsChallenge decodeURIComponent(m[1]), stateFile
+    unless match
+      sendJson response, 404, { error: 'RPS match not found or already finished.' }
+      return true
+    sendJson response, 200, match
+    return true
+
+  if request.method is 'POST' and m = pathname.match /^\/api\/rps\/([^/]+)\/move$/
+    try
+      payload = await readJsonBody request
+      result = submitRpsMove decodeURIComponent(m[1]), payload?.userId, payload?.move, stateFile
+      if result.resolved and api
+        msgText =
+          if result.tie
+            "✂️ Tie! #{result.challengerName} and #{result.opponentName} both picked #{result.cMove} — 0 Social Credit changed."
+          else
+            "✂️ #{result.challengerName} (#{result.cMove}) vs #{result.opponentName} (#{result.oMove})! #{result.winnerName} won +#{result.wager} Social Credit! (Total: #{result.winnerScore})"
+        await api.request('create_message', { parent: SOURCE_SPACE, body: { text: msgText } }).catch -> null
+      sendJson response, 200, { ok: true, result }
+    catch error
+      sendJson response, 400, { error: error.message }
+    return true
 
   if request.method is 'GET' and (pathname is '/social-credit' or pathname is '/social-credit/')
     await sendHtml response, path.join(PUBLIC_DIR, 'social_credit.html')

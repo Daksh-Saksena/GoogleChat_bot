@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Secret 1v1 RPS</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 24px 16px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0b0f19;
+      color: #f8fafc;
+      min-height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .card {
+      width: 100%;
+      max-width: 440px;
+      background: #131a2a;
+      border: 1px solid rgba(255,255,255,0.12);
+      border-radius: 18px;
+      padding: 22px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      text-align: center;
+    }
+    h1 { margin: 0; font-size: 20px; }
+    p { margin: 0; color: #94a3b8; font-size: 14px; }
+    .row { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    .btn {
+      flex: 1;
+      min-width: 100px;
+      padding: 12px 14px;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.15);
+      background: rgba(255,255,255,0.08);
+      color: #f8fafc;
+      font-size: 15px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+    .btn:hover { background: rgba(255,255,255,0.16); }
+    .btn.active { border-color: #22c55e; background: rgba(34,197,94,0.2); color: #86efac; }
+    .status { font-size: 14px; font-weight: 600; color: #fde68a; }
+    a { color: #93c5fd; font-size: 13px; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>✂️ Secret 1v1 RPS</h1>
+    <p id="matchInfo">Loading match...</p>
+    <div id="whoSection" class="row"></div>
+    <div id="moveSection" class="row" style="display:none;">
+      <button class="btn" onclick="pickMove('rock')">🪨 Rock</button>
+      <button class="btn" onclick="pickMove('paper')">📄 Paper</button>
+      <button class="btn" onclick="pickMove('scissors')">✂️ Scissors</button>
+    </div>
+    <div id="status" class="status"></div>
+    <a href="/social-credit">View Social Credit Leaderboard</a>
+  </div>
+
+  <script>
+    const id = location.pathname.split('/').filter(Boolean).pop();
+    const matchInfo = document.getElementById('matchInfo');
+    const whoSection = document.getElementById('whoSection');
+    const moveSection = document.getElementById('moveSection');
+    const statusEl = document.getElementById('status');
+    let selectedUserId = '';
+
+    async function loadMatch() {
+      const resp = await fetch(`/api/rps/${encodeURIComponent(id)}`);
+      const data = await resp.json();
+      if (!resp.ok) {
+        matchInfo.textContent = data.error || 'Match not found or already finished.';
+        whoSection.innerHTML = '';
+        moveSection.style.display = 'none';
+        return;
+      }
+      matchInfo.textContent = `${data.challengerName} vs ${data.opponentName} (${data.wager} Social Credit)`;
+      whoSection.innerHTML = '';
+      for (const p of [
+        { id: data.challengerId, name: data.challengerName, picked: data.challengerPicked },
+        { id: data.opponentId, name: data.opponentName, picked: data.opponentPicked }
+      ]) {
+        const btn = document.createElement('button');
+        btn.className = 'btn' + (selectedUserId === p.id ? ' active' : '');
+        btn.textContent = p.picked ? `${p.name} (Locked)` : `I am ${p.name}`;
+        btn.disabled = p.picked;
+        btn.onclick = () => {
+          selectedUserId = p.id;
+          moveSection.style.display = 'flex';
+          loadMatch();
+        };
+        whoSection.appendChild(btn);
+      }
+    }
+
+    async function pickMove(move) {
+      if (!selectedUserId) return;
+      const resp = await fetch(`/api/rps/${encodeURIComponent(id)}/move`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userId: selectedUserId, move })
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        statusEl.textContent = data.error || 'Error';
+        return;
+      }
+      moveSection.style.display = 'none';
+      if (!data.result.resolved) {
+        statusEl.textContent = 'Move locked in secretly! Waiting for your friend...';
+        loadMatch();
+      } else if (data.result.tie) {
+        statusEl.textContent = `Tie! Both picked ${data.result.cMove} — 0 pts changed.`;
+      } else {
+        const r = data.result;
+        statusEl.textContent = `${r.challengerName} (${r.cMove}) vs ${r.opponentName} (${r.oMove}) — ${r.winnerName} won +${r.wager} pts!`;
+      }
+    }
+
+    loadMatch();
+  </script>
+</body>
+</html>

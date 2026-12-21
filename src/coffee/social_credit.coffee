@@ -519,15 +519,12 @@ resetSocialCreditState = (stateFile = DEFAULT_STATE_FILE) ->
   saveSocialCreditState fresh, stateFile
   fresh
 
-createRpsChallenge = ({ challengerId, opponentId, move, wager = 10 }, stateFile = DEFAULT_STATE_FILE, nowMs = Date.now()) ->
+createRpsChallenge = ({ challengerId, opponentId, wager = 10 }, stateFile = DEFAULT_STATE_FILE, nowMs = Date.now()) ->
   state = loadSocialCreditState stateFile
   challenger = state.scores[challengerId]
   opponent = state.scores[opponentId]
   throw new Error 'Select both yourself and a friend.' unless challenger and opponent
   throw new Error 'You cannot challenge yourself!' if challengerId is opponentId
-
-  pick = String(move ? '').toLowerCase()
-  throw new Error 'Pick rock, paper, or scissors.' unless pick in ['rock', 'paper', 'scissors']
 
   bet = Number.parseInt wager, 10
   if not Number.isFinite(bet) or bet < 1 or bet > MAX_MINIGAME_WAGER
@@ -540,7 +537,8 @@ createRpsChallenge = ({ challengerId, opponentId, move, wager = 10 }, stateFile 
     challengerName: challenger.displayName
     opponentId: opponentId
     opponentName: opponent.displayName
-    challengerMove: pick
+    challengerMove: null
+    opponentMove: null
     wager: bet
     createdAt: new Date(nowMs).toISOString()
 
@@ -549,24 +547,67 @@ createRpsChallenge = ({ challengerId, opponentId, move, wager = 10 }, stateFile 
   saveSocialCreditState state, stateFile
   challenge
 
-acceptRpsChallenge = (challengeId, opponentMove, stateFile = DEFAULT_STATE_FILE, nowMs = Date.now()) ->
+getRpsChallenge = (challengeId, stateFile = DEFAULT_STATE_FILE) ->
+  state = loadSocialCreditState stateFile
+  c = state.challenges.find (item) -> item.id is challengeId and item.type is 'rps'
+  return null unless c
+  {
+    id: c.id
+    challengerId: c.challengerId
+    challengerName: c.challengerName
+    opponentId: c.opponentId
+    opponentName: c.opponentName
+    wager: c.wager
+    challengerPicked: Boolean(c.challengerMove)
+    opponentPicked: Boolean(c.opponentMove)
+  }
+
+submitRpsMove = (challengeId, userId, move, stateFile = DEFAULT_STATE_FILE, nowMs = Date.now()) ->
   state = loadSocialCreditState stateFile
   idx = state.challenges.findIndex (c) -> c.id is challengeId and c.type is 'rps'
-  throw new Error 'No open RPS challenge found.' if idx < 0
+  throw new Error 'RPS match not found or already finished.' if idx < 0
 
-  pick = String(opponentMove ? '').toLowerCase()
+  pick = String(move ? '').toLowerCase()
   throw new Error 'Pick rock, paper, or scissors.' unless pick in ['rock', 'paper', 'scissors']
 
-  [challenge] = state.challenges.splice idx, 1
+  challenge = state.challenges[idx]
+  if userId is challenge.challengerId
+    throw new Error 'You already locked in your move!' if challenge.challengerMove
+    challenge.challengerMove = pick
+  else if userId is challenge.opponentId
+    throw new Error 'You already locked in your move!' if challenge.opponentMove
+    challenge.opponentMove = pick
+  else
+    throw new Error 'You are not in this RPS match.'
+
+  unless challenge.challengerMove and challenge.opponentMove
+    saveSocialCreditState state, stateFile
+    return {
+      resolved: false
+      challengerPicked: Boolean(challenge.challengerMove)
+      opponentPicked: Boolean(challenge.opponentMove)
+    }
+
+  state.challenges.splice idx, 1
   challenger = state.scores[challenge.challengerId]
   opponent = state.scores[challenge.opponentId]
   throw new Error 'Players not found.' unless challenger and opponent
 
   cMove = challenge.challengerMove
-  oMove = pick
+  oMove = challenge.opponentMove
   if cMove is oMove
     saveSocialCreditState state, stateFile
-    return { tie: true, challengerName: challenger.displayName, opponentName: opponent.displayName, cMove, oMove, wager: challenge.wager }
+    return {
+      resolved: true
+      tie: true
+      challengerId: challenger.userId
+      opponentId: opponent.userId
+      challengerName: challenger.displayName
+      opponentName: opponent.displayName
+      cMove
+      oMove
+      wager: challenge.wager
+    }
 
   challengerWins =
     (cMove is 'rock' and oMove is 'scissors') or
@@ -607,11 +648,14 @@ acceptRpsChallenge = (challengeId, opponentMove, stateFile = DEFAULT_STATE_FILE,
   saveSocialCreditState state, stateFile
 
   {
+    resolved: true
     tie: false
     winnerId: winner.userId
     winnerName: winner.displayName
     loserId: loser.userId
     loserName: loser.displayName
+    challengerId: challenger.userId
+    opponentId: opponent.userId
     challengerName: challenger.displayName
     opponentName: opponent.displayName
     cMove
@@ -904,12 +948,10 @@ parseChatDuelCommand = (message, state = {}) ->
     return { action: 'accept' }
   if /^(?:decline|cancel)\s+duel$/i.test cleaned
     return { action: 'decline' }
-  if m = cleaned.match /^rps\s+(rock|paper|scissors)$/i
-    return { action: 'accept_rps', move: m[1].toLowerCase() }
-  if m = cleaned.match /\brps\s+(rock|paper|scissors)\s+(\d+)\b/i
+  if m = cleaned.match /\brps\s+(\d+)\b/i
     target = extractTaggedTarget message, state.botEmail, state.botName
     if target
-      return { action: 'create_rps', target, move: m[1].toLowerCase(), wager: Number(m[2]) }
+      return { action: 'create_rps', target, wager: Number(m[1]) }
   if m = cleaned.match /\bduel\s+(\d+)\b/i
     target = extractTaggedTarget message, state.botEmail, state.botName
     return null unless target
@@ -957,7 +999,7 @@ MINIGAME_RULES_TEXT = """🎰 *SOCIAL CREDIT MINIGAMES & RULES* (Max wager: 50, 
 • `crash <1.5|2|3|5> <wager>`
 • `doubleup <wager>` (35% for +2x)
 
-⚔️ *1v1 Friend Duels:* `@Friend duel <wager>` → `accept duel` | `@Friend rps <move> <wager>` → `rps <move>`
+⚔️ *1v1 Friend Duels:* `@Friend duel <wager>` → `accept duel` | `@Friend rps <wager>` → pick secret moves via link
 📈 *Stock Polymarket:* `@Friend bet <TICKER> <up|down> <wager> [1m|5m|15m|1h]` → `accept bet` → `settle bet`"""
 
 getSocialCreditLeaderboard = (stateFile = DEFAULT_STATE_FILE, date = new Date()) ->
@@ -977,7 +1019,6 @@ module.exports = {
   MAX_MINIGAME_WAGER
   MINIGAME_RULES_TEXT
   acceptFriendChallenge
-  acceptRpsChallenge
   acceptStockBet
   applySocialCreditChange
   applySocialCreditSteal
@@ -991,6 +1032,7 @@ module.exports = {
   formatSocialCreditStealReply
   formatSocialCreditReply
   getDailyHatedMember
+  getRpsChallenge
   getSocialCreditLeaderboard
   loadSocialCreditState
   parseChatDuelCommand
@@ -1004,4 +1046,5 @@ module.exports = {
   resetSocialCreditState
   resolveSenderId
   settleStockBet
+  submitRpsMove
 }

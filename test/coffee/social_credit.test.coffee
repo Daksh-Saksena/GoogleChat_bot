@@ -6,7 +6,6 @@ path = require 'node:path'
 { PassThrough } = require 'node:stream'
 {
   acceptFriendChallenge
-  acceptRpsChallenge
   acceptStockBet
   applySocialCreditChange
   applySocialCreditSteal
@@ -18,6 +17,7 @@ path = require 'node:path'
   formatSocialCreditReply
   formatSocialCreditStealReply
   getDailyHatedMember
+  getRpsChallenge
   getSocialCreditLeaderboard
   parseChatDuelCommand
   parseChatMinigameCommand
@@ -29,6 +29,7 @@ path = require 'node:path'
   playSocialCreditMinigame
   resetSocialCreditState
   settleStockBet
+  submitRpsMove
 } = require '../../src/coffee/social_credit'
 { handleSocialCreditRequest } = require '../../src/coffee/social_credit_server'
 { routeMessage } = require '../../src/coffee/message_router'
@@ -370,22 +371,28 @@ test 'routeMessage routes Sonny steal commands with their tagged target', ->
   strictEqual action.type, 'social_credit_steal'
   strictEqual action.target.userId, target.userId
 
-test '1v1 friend RPS challenge hides move until opponent replies and pays winner', ->
+test '1v1 friend RPS challenge hides moves until both lock in and pays winner', ->
   stateFile = makeTempStateFile()
   challengerId = 'users/108231325290639098422'
   opponentId = 'users/106475513799107614379'
 
   rpsRoute = routeMessage(
-    text: '@Eshant rps rock 20'
+    text: '@Eshant rps 20'
     sender: email: 'aarush@example.com'
   , [], { botEmail: 'bot@example.com', sleeping: false })
   strictEqual rpsRoute.type, 'duel'
   strictEqual rpsRoute.action, 'create_rps'
-  strictEqual rpsRoute.move, 'rock'
   strictEqual rpsRoute.wager, 20
 
-  challenge = createRpsChallenge { challengerId, opponentId, move: 'rock', wager: 20 }, stateFile, 1000
-  result = acceptRpsChallenge challenge.id, 'paper', stateFile, 2000
+  challenge = createRpsChallenge { challengerId, opponentId, wager: 20 }, stateFile, 1000
+  first = submitRpsMove challenge.id, challengerId, 'rock', stateFile, 1500
+  strictEqual first.resolved, false
+  strictEqual first.challengerPicked, true
+  strictEqual first.opponentPicked, false
+  strictEqual getRpsChallenge(challenge.id, stateFile).challengerPicked, true
+
+  result = submitRpsMove challenge.id, opponentId, 'paper', stateFile, 2000
+  strictEqual result.resolved, true
   strictEqual result.tie, false
   strictEqual result.winnerId, opponentId
   strictEqual result.loserId, challengerId
