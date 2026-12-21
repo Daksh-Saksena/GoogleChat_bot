@@ -153,7 +153,7 @@ test 'steal command parses a tagged target and transfers a random share on succe
   strictEqual leaderboard.find((entry) -> entry.userId is actor.name).score, 75
   strictEqual leaderboard.find((entry) -> entry.userId is target.userId).score, 25
 
-test 'failed steals shame the thief and apply the correct loss for positive or negative balances', ->
+test 'failed steals randomly penalize at most half the maximum steal amount', ->
   stateFile = makeTempStateFile()
   actor = { name: 'users/108674968642475738151', displayName: 'Daksh Saksena' }
   target = { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
@@ -163,16 +163,17 @@ test 'failed steals shame the thief and apply the correct loss for positive or n
   rolls = [0.8, 0.99999]
   event = applySocialCreditSteal actor, target, (-> rolls.shift()), stateFile
   strictEqual event.outcome, 'caught'
-  strictEqual event.amount, 25
-  strictEqual event.newScore, 25
+  # With 50 victim credit, the maximum steal is 25 and the penalty cap is 12.
+  strictEqual event.amount, 12
+  strictEqual event.newScore, 38
   strictEqual event.targetNewScore, 50
-  ok formatSocialCreditStealReply(event).includes('publicly shamed! You lost 25 Social Credit')
+  ok formatSocialCreditStealReply(event).includes('publicly shamed! You lost 12 Social Credit')
 
   applySocialCreditChange { userId: actor.name, displayName: actor.displayName }, 'bad', 'Sonny', (-> 0.999), stateFile
-  rolls = [0.8, 0.99999]
+  rolls = [0.8, 0.5]
   event = applySocialCreditSteal actor, target, (-> rolls.shift()), stateFile
-  strictEqual event.amount, 10000
-  strictEqual event.newScore, -10075
+  strictEqual event.amount, 6
+  strictEqual event.newScore, -68
 
 test 'stealing rejects self-targets and victims without positive credit', ->
   target = { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }

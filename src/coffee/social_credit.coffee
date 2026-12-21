@@ -256,6 +256,7 @@ applySocialCreditSteal = (sender = {}, target, randomFn = Math.random, stateFile
   victimScore = Number(victim.score) or 0
   return { invalid: true, message: "#{victim.displayName} has no positive social credit to steal." } unless victimScore > 0
 
+  maxPossibleSteal = Math.floor(victimScore / 2)
   if randomFn() < 0.5
     percentage = Math.floor(randomFn() * 51)
     amount = Math.floor(victimScore * percentage / 100)
@@ -265,11 +266,9 @@ applySocialCreditSteal = (sender = {}, target, randomFn = Math.random, stateFile
     delta = amount
     outcome = 'success'
   else
-    amount = if actorScore < 0
-      Math.floor(randomFn() * 10001)
-    else
-      percentage = Math.floor(randomFn() * 51)
-      Math.floor(actorScore * percentage / 100)
+    maxPenalty = Math.floor(maxPossibleSteal / 2)
+    percentage = Math.floor(randomFn() * 101)
+    amount = Math.floor(maxPenalty * percentage / 100)
     actor.score = actorScore - amount
     kind = 'steal_caught'
     delta = -amount

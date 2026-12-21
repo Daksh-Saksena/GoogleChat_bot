@@ -16,7 +16,7 @@ Always a work in progress. We are constantly adding new features, personas, and 
 | Fact check | `Sonny fact check` | Checks the recent chat claim and replies with a verdict and a Tenor GIF |
 | Emote | `Sonny emote` | Drops a reaction GIF from Tenor based on the recent chat |
 | Polls | `Sonny poll: <question> [<opt1>, <opt2>]` | Starts a poll, vote with `Sonny cast <num>` or `Sonny vote <num>`, end with `Sonny close poll` |
-| Credit stealing | `Sonny steal @<person>` | 50% chance to steal up to half of their positive credit; getting caught costs you up to half your positive credit, or 0-10,000 credit if your balance is negative |
+| Credit stealing | `Sonny steal @<person>` | 50% chance to steal up to half of their positive credit; getting caught costs a random percentage of half the maximum steal amount |
 | Boomer slop | `Sonny boomer quote` / `Sonny shitpost` | Posts a Facebook boomer inspirational quote with a Tenor GIF (also triggers randomly 1 in 20 replies) |
 | Lucy mode | `Lucy` | Default persona, an 80 year old Indian Christian retired maths teacher |
 | Eshant mode | `Diddy` | Talks like Eshant based on his real group chat messages |
