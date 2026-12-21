@@ -598,6 +598,7 @@ function renderPlinko(arena) {
 }
 
 /* 5. CRASH 1v1 SHARED ROCKET */
+let crashCashSent = false;
 function renderCrash(arena) {
   const s = match.state;
   const nowServer = Date.now() + serverOffset;
@@ -623,28 +624,68 @@ function renderCrash(arena) {
     return s.ready[r] ? `<span class="badge ok">Ready ✓</span>` : `<span class="badge">Not Ready</span>`;
   };
 
-  let ctrlHtml = '';
-  if (match.status === 'playing' && (role === 'p1' || role === 'p2')) {
-    if (!s.launchAt) {
-      ctrlHtml = s.ready[role]
-        ? `<span class="muted">Waiting for opponent to click Ready...</span>`
-        : `<button class="btn-green" onclick="sendAction({action:'ready'})">🚀 Ready to Launch</button>`;
-    } else if (phase === 'flying' && !s[role].cashedAt && !s[role].busted) {
-      ctrlHtml = `<button class="btn-gold" style="font-size:1.15rem;padding:12px 28px" onclick="sendAction({action:'cashout'})">💰 CASH OUT (${mult.toFixed(2)}x)</button>`;
-    }
+  if (!document.getElementById('crashMultEl')) {
+    arena.innerHTML = `
+      <div style="text-align:center">
+        <div id="crashMultEl" class="big-num"></div>
+        <div class="controls" style="margin:14px 0">
+          <button id="crashReadyBtn" class="btn-green" style="display:none">🚀 Ready to Launch</button>
+          <button id="crashCashBtn" class="btn-gold" style="display:none;font-size:1.15rem;padding:12px 28px">💰 CASH OUT</button>
+          <span id="crashHint" class="muted"></span>
+        </div>
+      </div>
+      <div class="side-by-side" style="margin-top:12px">
+        <div class="panel" id="crashPanelP1"><div class="panel-head"><span>${match.p1.displayName}</span><span id="crashStatP1"></span></div></div>
+        <div class="panel" id="crashPanelP2"><div class="panel-head"><span>${match.p2.displayName}</span><span id="crashStatP2"></span></div></div>
+      </div>`;
+    document.getElementById('crashReadyBtn').onclick = () => sendAction({ action: 'ready' });
+    const doCash = () => {
+      if (crashCashSent) return;
+      crashCashSent = true;
+      document.getElementById('crashCashBtn').disabled = true;
+      sendAction({ action: 'cashout' });
+    };
+    document.getElementById('crashCashBtn').onpointerdown = doCash;
+    document.getElementById('crashCashBtn').onclick = doCash;
   }
 
-  arena.innerHTML = `
-    <div style="text-align:center">
-      <div class="big-num" style="color:${phase === 'done' ? '#ef4444' : phase === 'flying' ? '#4ade80' : '#f59e0b'}">
-        ${phase === 'waiting' ? '🚀 WAITING FOR PLAYERS' : phase === 'countdown' ? '⏳ LAUNCHING...' : (phase === 'done' ? `💥 CRASHED @ ${mult.toFixed(2)}x` : `🚀 ${mult.toFixed(2)}x`)}
-      </div>
-      <div class="controls" style="margin:14px 0">${ctrlHtml}</div>
-    </div>
-    <div class="side-by-side" style="margin-top:12px">
-      <div class="panel ${role === 'p1' ? 'me' : ''}"><div class="panel-head"><span>${match.p1.displayName}</span>${pStatus('p1')}</div></div>
-      <div class="panel ${role === 'p2' ? 'me' : ''}"><div class="panel-head"><span>${match.p2.displayName}</span>${pStatus('p2')}</div></div>
-    </div>`;
+  const multEl = document.getElementById('crashMultEl');
+  multEl.style.color = phase === 'done' ? '#ef4444' : phase === 'flying' ? '#4ade80' : '#f59e0b';
+  multEl.textContent = phase === 'waiting' ? '🚀 WAITING FOR PLAYERS'
+    : phase === 'countdown' ? '⏳ LAUNCHING...'
+    : phase === 'done' ? `💥 CRASHED @ ${mult.toFixed(2)}x`
+    : `🚀 ${mult.toFixed(2)}x`;
+
+  const readyBtn = document.getElementById('crashReadyBtn');
+  const cashBtn = document.getElementById('crashCashBtn');
+  const hint = document.getElementById('crashHint');
+  const isPlayer = (role === 'p1' || role === 'p2');
+
+  if (match.status === 'playing' && isPlayer) {
+    if (!s.launchAt) {
+      readyBtn.style.display = s.ready[role] ? 'none' : 'inline-block';
+      cashBtn.style.display = 'none';
+      hint.textContent = s.ready[role] ? 'Waiting for opponent to click Ready...' : '';
+    } else if (phase === 'flying' && !s[role].cashedAt && !s[role].busted) {
+      readyBtn.style.display = 'none';
+      cashBtn.style.display = 'inline-block';
+      cashBtn.textContent = `💰 CASH OUT (${mult.toFixed(2)}x)`;
+      hint.textContent = '';
+    } else {
+      readyBtn.style.display = 'none';
+      cashBtn.style.display = 'none';
+      hint.textContent = s[role].cashedAt ? `Cashed out @ ${s[role].cashedAt}x!` : '';
+    }
+  } else {
+    readyBtn.style.display = 'none';
+    cashBtn.style.display = 'none';
+    hint.textContent = '';
+  }
+
+  document.getElementById('crashPanelP1').classList.toggle('me', role === 'p1');
+  document.getElementById('crashPanelP2').classList.toggle('me', role === 'p2');
+  document.getElementById('crashStatP1').innerHTML = pStatus('p1');
+  document.getElementById('crashStatP2').innerHTML = pStatus('p2');
 
   if (phase === 'flying' || phase === 'countdown') {
     cancelAnimationFrame(rafId);
@@ -787,6 +828,7 @@ function renderHigherLower(arena) {
 }
 
 /* 9. REACTION DUEL 1v1 */
+let reactClickSent = false;
 function renderReaction(arena) {
   const s = match.state;
   const nowServer = Date.now() + serverOffset;
@@ -802,21 +844,33 @@ function renderReaction(arena) {
     if (s.goAt) return '<span class="badge gold">Waiting...</span>';
     return s.ready[r] ? '<span class="badge ok">Ready ✓</span>' : '<span class="badge">Not Ready</span>';
   };
-  const canReady = (role === 'p1' || role === 'p2') && !s.goAt && !s.ready[role] && match.status === 'playing';
-  const canClick = (role === 'p1' || role === 'p2') && s.goAt && !s[role].done && match.status === 'playing';
-  arena.innerHTML = `
-    <div id="reactBox" class="react-box ${boxCls}">${boxTxt}</div>
-    ${canReady ? `<div class="controls"><button class="btn-green" onclick="sendAction({action:'ready'})">⚡ I'm Ready</button></div>` : ''}
-    <div class="side-by-side" style="margin-top:12px">
-      <div class="panel ${role === 'p1' ? 'me' : ''}"><div class="panel-head"><span>${match.p1.displayName}</span>${pBadge('p1')}</div></div>
-      <div class="panel ${role === 'p2' ? 'me' : ''}"><div class="panel-head"><span>${match.p2.displayName}</span>${pBadge('p2')}</div></div>
-    </div>`;
-  if (canClick) {
-    document.getElementById('reactBox').onclick = () => {
-      const ms = (Date.now() + serverOffset) - s.goAt;
+  if (!document.getElementById('reactBox')) {
+    arena.innerHTML = `
+      <div id="reactBox" class="react-box react-idle"></div>
+      <div class="controls"><button id="reactReadyBtn" class="btn-green" style="display:none">⚡ I'm Ready</button></div>
+      <div class="side-by-side" style="margin-top:12px">
+        <div class="panel" id="reactP1"><div class="panel-head"><span>${match.p1.displayName}</span><span id="reactStatP1"></span></div></div>
+        <div class="panel" id="reactP2"><div class="panel-head"><span>${match.p2.displayName}</span><span id="reactStatP2"></span></div></div>
+      </div>`;
+    document.getElementById('reactReadyBtn').onclick = () => sendAction({ action: 'ready' });
+    document.getElementById('reactBox').onpointerdown = () => {
+      if (reactClickSent || !match || match.status !== 'playing') return;
+      if ((role !== 'p1' && role !== 'p2') || !match.state.goAt || match.state[role].done) return;
+      reactClickSent = true;
+      const ms = (Date.now() + serverOffset) - match.state.goAt;
       sendAction({ action: 'click', ms });
     };
   }
+  const box = document.getElementById('reactBox');
+  box.className = 'react-box ' + boxCls;
+  box.textContent = boxTxt;
+  const canReady = (role === 'p1' || role === 'p2') && !s.goAt && !s.ready[role] && match.status === 'playing';
+  document.getElementById('reactReadyBtn').style.display = canReady ? 'inline-block' : 'none';
+  document.getElementById('reactP1').classList.toggle('me', role === 'p1');
+  document.getElementById('reactP2').classList.toggle('me', role === 'p2');
+  document.getElementById('reactStatP1').innerHTML = pBadge('p1');
+  document.getElementById('reactStatP2').innerHTML = pBadge('p2');
+
   if (s.goAt && nowServer < s.goAt && match.status === 'playing') {
     cancelAnimationFrame(rafId);
     rafId = requestAnimationFrame(() => renderReaction(arena));
