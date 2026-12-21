@@ -73,18 +73,18 @@ test 'parseSocialCreditCommand recognizes force for good and bad boy commands', 
   forced = parseSocialCreditCommand text: '@Eshant is a bad boy --force 10'
   strictEqual forced.kind, 'bad'
   strictEqual forced.force, true
-  strictEqual forced.forceExponent, 10
+  strictEqual forced.forceExponent, '10'
 
   regular = parseSocialCreditCommand text: '@Eshant is a bad boy'
   strictEqual regular.force, false
   strictEqual regular.forceExponent, null
 
   defaultForce = parseSocialCreditCommand text: '@Eshant is a bad boy --force'
-  strictEqual defaultForce.forceExponent, 11
+  strictEqual defaultForce.forceExponent, '11'
 
   good = parseSocialCreditCommand text: '@Eshant is a good boy -- force 100'
   strictEqual good.force, true
-  strictEqual good.forceExponent, 100
+  strictEqual good.forceExponent, '100'
 
   reallyBad = parseSocialCreditCommand text: '@Eshant is a really bad boy -- force'
   strictEqual reallyBad.force, false
@@ -140,33 +140,48 @@ test 'forced bad boy uses the selected power and stays negative for even exponen
   stateFile = makeTempStateFile()
   target = { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
 
-  forcedEvent = applySocialCreditChange target, 'bad', 'Daksh', (-> 0.1), stateFile, null, 10
-  strictEqual forcedEvent.delta, -10000000000
-  strictEqual forcedEvent.newScore, -10000000000
+  forcedEvent = applySocialCreditChange target, 'bad', 'Daksh', (-> 0.1), stateFile, null, '10'
+  strictEqual forcedEvent.delta, '-1.0000000000e+10'
+  strictEqual forcedEvent.newScore, '-1.0000000000e+10'
 
   regularEvent = applySocialCreditChange target, 'bad', 'Daksh', (-> 0.1), stateFile
   strictEqual regularEvent.delta, -10
 
-  evenPowerEvent = applySocialCreditChange target, 'bad', 'Daksh', (-> 0.2), stateFile, null, 2
-  strictEqual evenPowerEvent.delta, -400
+  evenPowerEvent = applySocialCreditChange target, 'bad', 'Daksh', (-> 0.2), stateFile, null, '2'
+  strictEqual evenPowerEvent.delta, '-4.0000000000e+2'
 
 test 'forced good boy uses the selected power', ->
   stateFile = makeTempStateFile()
   target = { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
 
-  event = applySocialCreditChange target, 'good', 'Daksh', (-> 0.1), stateFile, null, 100
-  strictEqual event.delta, 1e+100
-  strictEqual event.newScore, 1e+100
+  event = applySocialCreditChange target, 'good', 'Daksh', (-> 0.1), stateFile, null, '100'
+  strictEqual event.delta, '1.0000000000e+100'
+  strictEqual event.newScore, '1.0000000000e+100'
 
-test 'invalid force exponents are reported without changing score', ->
+test 'large non-power-of-ten bases retain ten scientific decimal places', ->
   stateFile = makeTempStateFile()
   target = { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
 
-  event = applySocialCreditChange target, 'bad', 'Daksh', (-> 0.5), stateFile, null, 155
-  ok formatSocialCreditReply(event).includes('integer from 1 to 154')
+  event = applySocialCreditChange target, 'good', 'Daksh', (-> 0.2), stateFile, null, '1000'
+  strictEqual event.delta, '1.0715086072e+1301'
+
+test 'arbitrarily large force exponents use scientific notation and persist', ->
+  stateFile = makeTempStateFile()
+  target = { userId: 'users/106475513799107614379', displayName: 'Eshant Sonhar' }
+  other = { userId: 'users/108674968642475738151', displayName: 'Daksh Saksena' }
+  exponent = '10000000000000000000000000000000000000000000000000'
+
+  badEvent = applySocialCreditChange target, 'bad', 'Daksh', (-> 0.1), stateFile, null, exponent
+  strictEqual badEvent.delta, "-1.0000000000e+#{exponent}"
+  strictEqual badEvent.newScore, "-1.0000000000e+#{exponent}"
+
+  goodEvent = applySocialCreditChange other, 'good', 'Arpith', (-> 0.1), stateFile, null, exponent
+  strictEqual goodEvent.delta, "1.0000000000e+#{exponent}"
+
   { leaderboard, history } = getSocialCreditLeaderboard stateFile
-  strictEqual leaderboard.find((entry) -> entry.userId is target.userId).score, 0
-  strictEqual history.length, 0
+  strictEqual leaderboard[0].userId, other.userId
+  strictEqual leaderboard.find((entry) -> entry.userId is target.userId).score, "-1.0000000000e+#{exponent}"
+  strictEqual history.length, 2
 
 test 'routeMessage routes @Name IS A BAD BOY without mentioning Sonny', ->
   action = routeMessage(
@@ -187,7 +202,7 @@ test 'routeMessage parses the selected force exponent for bad boy commands', ->
   , [], { botEmail: 'bot@example.com', sleeping: false })
   strictEqual action.type, 'social_credit'
   strictEqual action.force, true
-  strictEqual action.forceExponent, 10
+  strictEqual action.forceExponent, '10'
 
 test 'routeMessage parses the selected force exponent for good boy commands', ->
   action = routeMessage(
@@ -196,7 +211,7 @@ test 'routeMessage parses the selected force exponent for good boy commands', ->
   , [], { botEmail: 'bot@example.com', sleeping: false })
   strictEqual action.type, 'social_credit'
   strictEqual action.force, true
-  strictEqual action.forceExponent, 100
+  strictEqual action.forceExponent, '100'
 
 test 'handleSocialCreditRequest serves /social-credit and /api/social-credit', ->
   stateFile = makeTempStateFile()
