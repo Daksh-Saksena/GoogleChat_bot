@@ -28,7 +28,7 @@ buildInitialState = ->
       userId: member.userId
       displayName: member.displayName
       score: 0
-  { scores, history: [] }
+  { scores, history: [], challenges: [], stockBets: [] }
 
 loadSocialCreditState = (stateFile = DEFAULT_STATE_FILE) ->
   base = buildInitialState()
@@ -43,6 +43,8 @@ loadSocialCreditState = (stateFile = DEFAULT_STATE_FILE) ->
             displayName: entry.displayName ? CANONICAL_BY_ID[userId] ? 'Unknown'
             score: Number(entry.score ? 0) or 0
         base.history = if Array.isArray(parsed.history) then parsed.history.slice(0, MAX_HISTORY_ITEMS) else []
+        base.challenges = if Array.isArray(parsed.challenges) then parsed.challenges.slice(0, 20) else []
+        base.stockBets = if Array.isArray(parsed.stockBets) then parsed.stockBets.slice(0, 20) else []
   catch error
     console.error "Could not load social credit state: #{error.message}"
   base
@@ -321,6 +323,246 @@ resetSocialCreditState = (stateFile = DEFAULT_STATE_FILE) ->
   saveSocialCreditState fresh, stateFile
   fresh
 
+createFriendChallenge = ({ challengerId, opponentId, wager = 10 }, stateFile = DEFAULT_STATE_FILE, nowMs = Date.now()) ->
+  state = loadSocialCreditState stateFile
+  challenger = state.scores[challengerId]
+  opponent = state.scores[opponentId]
+  throw new Error 'Select both yourself and a friend.' unless challenger and opponent
+  throw new Error 'You cannot bet against yourself!' if challengerId is opponentId
+
+  bet = Number.parseInt wager, 10
+  if not Number.isFinite(bet) or bet < 1 or bet > MAX_MINIGAME_WAGER
+    throw new Error "Wager must be between 1 and #{MAX_MINIGAME_WAGER} social credit."
+
+  challenge =
+    id: "#{nowMs}-#{Math.random().toString(36).slice(2, 8)}"
+    challengerId: challengerId
+    challengerName: challenger.displayName
+    opponentId: opponentId
+    opponentName: opponent.displayName
+    wager: bet
+    createdAt: new Date(nowMs).toISOString()
+
+  state.challenges.unshift challenge
+  state.challenges = state.challenges.slice 0, 20
+  saveSocialCreditState state, stateFile
+  challenge
+
+acceptFriendChallenge = (challengeId, randomFn = Math.random, stateFile = DEFAULT_STATE_FILE, nowMs = Date.now()) ->
+  state = loadSocialCreditState stateFile
+  idx = state.challenges.findIndex (c) -> c.id is challengeId
+  throw new Error 'Challenge not found or already resolved.' if idx < 0
+
+  [challenge] = state.challenges.splice idx, 1
+  challenger = state.scores[challenge.challengerId]
+  opponent = state.scores[challenge.opponentId]
+  throw new Error 'Players not found.' unless challenger and opponent
+
+  challengerRoll = Math.floor(randomFn() * 100) + 1
+  opponentRoll = Math.floor(randomFn() * 100) + 1
+  challengerWins =
+    if challengerRoll isnt opponentRoll
+      challengerRoll > opponentRoll
+    else
+      randomFn() < 0.5
+
+  winner = if challengerWins then challenger else opponent
+  loser = if challengerWins then opponent else challenger
+  bet = challenge.wager
+
+  winner.score = (Number(winner.score) or 0) + bet
+  loser.score = (Number(loser.score) or 0) - bet
+  state.scores[winner.userId] = winner
+  state.scores[loser.userId] = loser
+
+  timestamp = new Date(nowMs).toISOString()
+  state.history.unshift(
+    {
+      userId: winner.userId
+      displayName: winner.displayName
+      kind: 'duel_win'
+      delta: bet
+      newScore: winner.score
+      actorName: "Duel vs #{loser.displayName}"
+      timestamp
+    }
+    {
+      userId: loser.userId
+      displayName: loser.displayName
+      kind: 'duel_lose'
+      delta: -bet
+      newScore: loser.score
+      actorName: "Duel vs #{winner.displayName}"
+      timestamp
+    }
+  )
+  state.history = state.history.slice 0, MAX_HISTORY_ITEMS
+  saveSocialCreditState state, stateFile
+
+  {
+    challenge
+    winnerId: winner.userId
+    winnerName: winner.displayName
+    loserId: loser.userId
+    loserName: loser.displayName
+    challengerRoll
+    opponentRoll
+    wager: bet
+    winnerScore: winner.score
+    loserScore: loser.score
+  }
+
+cancelFriendChallenge = (challengeId, stateFile = DEFAULT_STATE_FILE) ->
+  state = loadSocialCreditState stateFile
+  before = state.challenges.length
+  state.challenges = state.challenges.filter (c) -> c.id isnt challengeId
+  saveSocialCreditState state, stateFile if state.challenges.length isnt before
+  state.challenges.length isnt before
+
+fetchStockPrice = (ticker, fetchFn = fetch) ->
+  symbol = String(ticker ? '').trim().toUpperCase()
+  unless /^[A-Z0-9.\-^]{1,15}$/.test symbol
+    throw new Error 'Enter a valid stock ticker (e.g. NVDA, AAPL, TSLA, BTC-USD).'
+  url = "https://query1.finance.yahoo.com/v8/finance/chart/#{encodeURIComponent(symbol)}?interval=1m&range=1d"
+  resp = await fetchFn url,
+    headers: { 'User-Agent': 'Mozilla/5.0' }
+    signal: AbortSignal.timeout(8000)
+  throw new Error "Could not fetch #{symbol} (HTTP #{resp.status})." unless resp.ok
+  data = await resp.json()
+  meta = data?.chart?.result?[0]?.meta
+  price = Number meta?.regularMarketPrice
+  throw new Error "Ticker #{symbol} not found." unless Number.isFinite(price) and price > 0
+  {
+    symbol: meta?.symbol ? symbol
+    price: price
+    currency: meta?.currency ? 'USD'
+  }
+
+createStockBet = ({ creatorId, opponentId, ticker, direction = 'up', wager = 15, durationMinutes = 5 }, fetchFn = fetch, stateFile = DEFAULT_STATE_FILE, nowMs = Date.now()) ->
+  state = loadSocialCreditState stateFile
+  creator = state.scores[creatorId]
+  opponent = state.scores[opponentId]
+  throw new Error 'Select both yourself and a friend.' unless creator and opponent
+  throw new Error 'You cannot bet against yourself!' if creatorId is opponentId
+
+  dir = if String(direction).toLowerCase() is 'down' then 'down' else 'up'
+  bet = Number.parseInt wager, 10
+  if not Number.isFinite(bet) or bet < 1 or bet > MAX_MINIGAME_WAGER
+    throw new Error "Wager must be between 1 and #{MAX_MINIGAME_WAGER} social credit."
+
+  mins = Number.parseInt durationMinutes, 10
+  mins = 5 unless mins in [1, 5, 15, 60]
+
+  quote = await fetchStockPrice ticker, fetchFn
+  stockBet =
+    id: "stk-#{nowMs}-#{Math.random().toString(36).slice(2, 7)}"
+    creatorId: creatorId
+    creatorName: creator.displayName
+    opponentId: opponentId
+    opponentName: opponent.displayName
+    symbol: quote.symbol
+    currency: quote.currency
+    direction: dir
+    startPrice: quote.price
+    wager: bet
+    durationMinutes: mins
+    status: 'open'
+    createdAt: new Date(nowMs).toISOString()
+    endsAt: null
+
+  state.stockBets.unshift stockBet
+  state.stockBets = state.stockBets.slice 0, 20
+  saveSocialCreditState state, stateFile
+  stockBet
+
+acceptStockBet = (betId, fetchFn = fetch, stateFile = DEFAULT_STATE_FILE, nowMs = Date.now()) ->
+  state = loadSocialCreditState stateFile
+  bet = state.stockBets.find (b) -> b.id is betId
+  throw new Error 'Stock bet not found.' unless bet
+  throw new Error 'Stock bet is already active.' if bet.status isnt 'open'
+
+  quote = await fetchStockPrice bet.symbol, fetchFn
+  bet.startPrice = quote.price
+  bet.status = 'active'
+  bet.endsAt = new Date(nowMs + bet.durationMinutes * 60_000).toISOString()
+  saveSocialCreditState state, stateFile
+  bet
+
+settleStockBet = (betId, fetchFn = fetch, stateFile = DEFAULT_STATE_FILE, nowMs = Date.now()) ->
+  state = loadSocialCreditState stateFile
+  idx = state.stockBets.findIndex (b) -> b.id is betId
+  throw new Error 'Stock bet not found.' if idx < 0
+  bet = state.stockBets[idx]
+  throw new Error 'Friend has not accepted this bet yet.' if bet.status isnt 'active'
+
+  endsMs = Date.parse bet.endsAt
+  if nowMs < endsMs
+    remSec = Math.ceil((endsMs - nowMs) / 1000)
+    throw new Error "Market still open! Wait #{remSec}s to settle."
+
+  quote = await fetchStockPrice bet.symbol, fetchFn
+  endPrice = quote.price
+  state.stockBets.splice idx, 1
+
+  if endPrice is bet.startPrice
+    saveSocialCreditState state, stateFile
+    return { bet, endPrice, draw: true, winnerName: null, loserName: null }
+
+  wentUp = endPrice > bet.startPrice
+  creatorWon = (bet.direction is 'up' and wentUp) or (bet.direction is 'down' and not wentUp)
+  winnerId = if creatorWon then bet.creatorId else bet.opponentId
+  loserId = if creatorWon then bet.opponentId else bet.creatorId
+  winner = state.scores[winnerId]
+  loser = state.scores[loserId]
+  throw new Error 'Players not found.' unless winner and loser
+
+  winner.score = (Number(winner.score) or 0) + bet.wager
+  loser.score = (Number(loser.score) or 0) - bet.wager
+  state.scores[winnerId] = winner
+  state.scores[loserId] = loser
+
+  timestamp = new Date(nowMs).toISOString()
+  state.history.unshift(
+    {
+      userId: winnerId
+      displayName: winner.displayName
+      kind: 'stock_win'
+      delta: bet.wager
+      newScore: winner.score
+      actorName: "#{bet.symbol} (#{bet.startPrice} -> #{endPrice})"
+      timestamp
+    }
+    {
+      userId: loserId
+      displayName: loser.displayName
+      kind: 'stock_lose'
+      delta: -bet.wager
+      newScore: loser.score
+      actorName: "#{bet.symbol} (#{bet.startPrice} -> #{endPrice})"
+      timestamp
+    }
+  )
+  state.history = state.history.slice 0, MAX_HISTORY_ITEMS
+  saveSocialCreditState state, stateFile
+
+  {
+    bet
+    endPrice
+    draw: false
+    winnerId
+    winnerName: winner.displayName
+    loserId
+    loserName: loser.displayName
+    wager: bet.wager
+  }
+
+cancelStockBet = (betId, stateFile = DEFAULT_STATE_FILE) ->
+  state = loadSocialCreditState stateFile
+  before = state.stockBets.length
+  state.stockBets = state.stockBets.filter (b) -> not (b.id is betId and b.status is 'open')
+  saveSocialCreditState state, stateFile if state.stockBets.length isnt before
+  state.stockBets.length isnt before
+
 getSocialCreditLeaderboard = (stateFile = DEFAULT_STATE_FILE, date = new Date()) ->
   state = loadSocialCreditState stateFile
   leaderboard = Object.values(state.scores).sort (a, b) ->
@@ -328,15 +570,24 @@ getSocialCreditLeaderboard = (stateFile = DEFAULT_STATE_FILE, date = new Date())
   {
     leaderboard
     history: state.history
+    challenges: state.challenges
+    stockBets: state.stockBets
     hatedToday: getDailyHatedMember date
   }
 
 module.exports = {
   CANONICAL_MEMBERS
   MAX_MINIGAME_WAGER
+  acceptFriendChallenge
+  acceptStockBet
   applySocialCreditChange
   applySocialCreditGamble
+  cancelFriendChallenge
+  cancelStockBet
+  createFriendChallenge
+  createStockBet
   extractTaggedTarget
+  fetchStockPrice
   formatGambleReply
   formatSocialCreditReply
   getDailyHatedMember
@@ -348,4 +599,5 @@ module.exports = {
   playSocialCreditMinigame
   resetSocialCreditState
   resolveSenderId
+  settleStockBet
 }

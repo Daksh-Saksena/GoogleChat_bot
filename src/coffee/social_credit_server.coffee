@@ -2,9 +2,16 @@ fsp = require 'node:fs/promises'
 path = require 'node:path'
 { URL } = require 'node:url'
 {
+  acceptFriendChallenge
+  acceptStockBet
+  cancelFriendChallenge
+  cancelStockBet
+  createFriendChallenge
+  createStockBet
   getSocialCreditLeaderboard
   playSocialCreditMinigame
   resetSocialCreditState
+  settleStockBet
 } = require './social_credit'
 
 PUBLIC_DIR = path.resolve __dirname, '..', '..', 'public'
@@ -66,6 +73,69 @@ handleSocialCreditRequest = (request, response, stateFile) ->
     catch error
       status = if /Slow down/.test(error.message) then 429 else 400
       sendJson response, status, { error: error.message }
+    return true
+
+  if request.method is 'POST' and pathname is '/api/social-credit/challenge'
+    try
+      payload = await readJsonBody request
+      challenge = createFriendChallenge payload, stateFile
+      sendJson response, 200, { ok: true, challenge }
+    catch error
+      sendJson response, 400, { error: error.message }
+    return true
+
+  if request.method is 'POST' and pathname is '/api/social-credit/challenge/accept'
+    try
+      payload = await readJsonBody request
+      result = acceptFriendChallenge payload?.challengeId, Math.random, stateFile
+      sendJson response, 200, { ok: true, result }
+    catch error
+      sendJson response, 400, { error: error.message }
+    return true
+
+  if request.method is 'POST' and pathname is '/api/social-credit/challenge/cancel'
+    try
+      payload = await readJsonBody request
+      removed = cancelFriendChallenge payload?.challengeId, stateFile
+      sendJson response, 200, { ok: true, removed }
+    catch error
+      sendJson response, 400, { error: error.message }
+    return true
+
+  if request.method is 'POST' and pathname is '/api/social-credit/stock-bet'
+    try
+      payload = await readJsonBody request
+      stockBet = await createStockBet payload, fetch, stateFile
+      sendJson response, 200, { ok: true, stockBet }
+    catch error
+      sendJson response, 400, { error: error.message }
+    return true
+
+  if request.method is 'POST' and pathname is '/api/social-credit/stock-bet/accept'
+    try
+      payload = await readJsonBody request
+      stockBet = await acceptStockBet payload?.betId, fetch, stateFile
+      sendJson response, 200, { ok: true, stockBet }
+    catch error
+      sendJson response, 400, { error: error.message }
+    return true
+
+  if request.method is 'POST' and pathname is '/api/social-credit/stock-bet/settle'
+    try
+      payload = await readJsonBody request
+      result = await settleStockBet payload?.betId, fetch, stateFile
+      sendJson response, 200, { ok: true, result }
+    catch error
+      sendJson response, 400, { error: error.message }
+    return true
+
+  if request.method is 'POST' and pathname is '/api/social-credit/stock-bet/cancel'
+    try
+      payload = await readJsonBody request
+      removed = cancelStockBet payload?.betId, stateFile
+      sendJson response, 200, { ok: true, removed }
+    catch error
+      sendJson response, 400, { error: error.message }
     return true
 
   if request.method is 'POST' and pathname is '/api/social-credit/reset'

@@ -5,7 +5,13 @@ os = require 'node:os'
 path = require 'node:path'
 { PassThrough } = require 'node:stream'
 {
+  acceptFriendChallenge
+  acceptStockBet
   applySocialCreditChange
+  cancelFriendChallenge
+  cancelStockBet
+  createFriendChallenge
+  createStockBet
   formatSocialCreditReply
   getDailyHatedMember
   getSocialCreditLeaderboard
@@ -13,6 +19,7 @@ path = require 'node:path'
   parseWhoHateCommand
   playSocialCreditMinigame
   resetSocialCreditState
+  settleStockBet
 } = require '../../src/coffee/social_credit'
 { handleSocialCreditRequest } = require '../../src/coffee/social_credit_server'
 { routeMessage } = require '../../src/coffee/message_router'
@@ -135,6 +142,58 @@ test 'minigames support coinflip, dice, slots with max wager 50, cooldown, and r
   { leaderboard, history } = getSocialCreditLeaderboard stateFile
   strictEqual leaderboard.find((e) -> e.userId is userId).score, 0
   strictEqual history.length, 0
+
+test 'friend 1v1 duel transfers wager from loser to winner', ->
+  stateFile = makeTempStateFile()
+  challengerId = 'users/108231325290639098422'
+  opponentId = 'users/106475513799107614379'
+
+  challenge = createFriendChallenge { challengerId, opponentId, wager: 20 }, stateFile, 1000
+  strictEqual challenge.wager, 20
+
+  # randomFn returns 0.9 for challenger (91) and 0.1 for opponent (11) -> challenger wins
+  rolls = [0.9, 0.1]
+  result = acceptFriendChallenge challenge.id, (-> rolls.shift()), stateFile, 2000
+  strictEqual result.winnerId, challengerId
+  strictEqual result.loserId, opponentId
+  strictEqual result.winnerScore, 20
+  strictEqual result.loserScore, -20
+
+  { leaderboard, challenges } = getSocialCreditLeaderboard stateFile
+  strictEqual challenges.length, 0
+  strictEqual leaderboard.find((e) -> e.userId is challengerId).score, 20
+  strictEqual leaderboard.find((e) -> e.userId is opponentId).score, -20
+
+test 'stock polymarket bet locks live price, settles after duration, and pays winner', ->
+  stateFile = makeTempStateFile()
+  creatorId = 'users/108231325290639098422'
+  opponentId = 'users/106475513799107614379'
+
+  prices = [140.0, 140.5, 145.0]
+  mockFetch = ->
+    price = prices.shift()
+    Promise.resolve
+      ok: true
+      status: 200
+      json: -> Promise.resolve(chart: result: [meta: { symbol: 'NVDA', regularMarketPrice: price, currency: 'USD' }])
+
+  bet = await createStockBet { creatorId, opponentId, ticker: 'NVDA', direction: 'up', wager: 25, durationMinutes: 5 }, mockFetch, stateFile, 1000
+  strictEqual bet.startPrice, 140.0
+  strictEqual bet.status, 'open'
+
+  accepted = await acceptStockBet bet.id, mockFetch, stateFile, 2000
+  strictEqual accepted.status, 'active'
+  strictEqual accepted.startPrice, 140.5
+
+  settled = await settleStockBet bet.id, mockFetch, stateFile, 2000 + 5 * 60_000
+  strictEqual settled.draw, false
+  strictEqual settled.winnerId, creatorId
+  strictEqual settled.loserId, opponentId
+  strictEqual settled.endPrice, 145.0
+
+  { leaderboard } = getSocialCreditLeaderboard stateFile
+  strictEqual leaderboard.find((e) -> e.userId is creatorId).score, 25
+  strictEqual leaderboard.find((e) -> e.userId is opponentId).score, -25
 
 test 'getDailyHatedMember picks one consistent person per IST day', ->
   d1 = new Date '2026-12-21T10:00:00Z'

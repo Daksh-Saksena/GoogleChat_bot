@@ -300,6 +300,57 @@
 
     <div class="card">
       <div class="card-title">
+        <span>⚔️ Bet Against a Friend (1v1 Duel)</span>
+        <span>Winner takes +wager, loser loses -wager</span>
+      </div>
+      <div class="casino-body">
+        <div class="controls-row">
+          <select id="opponentSelect">
+            <option value="">-- Pick friend to bet against --</option>
+          </select>
+          <input type="number" id="duelWagerInput" min="1" max="50" value="15" />
+          <button class="btn primary" id="createDuelBtn">Send Challenge</button>
+        </div>
+        <div id="duelResult" class="result-banner"></div>
+        <div id="challengesList">
+          <div class="empty">No open friend bets yet.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
+        <span>📈 Stock Polymarket (Bet Against a Friend)</span>
+        <span>Live Yahoo Finance prices</span>
+      </div>
+      <div class="casino-body">
+        <div class="controls-row">
+          <select id="stockOpponentSelect">
+            <option value="">-- Pick friend to bet against --</option>
+          </select>
+          <input type="text" id="tickerInput" placeholder="NVDA" value="NVDA" style="background: rgba(11,15,25,0.85); color: var(--text); border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; font-size: 14px; width: 95px; text-transform: uppercase;" />
+          <select id="directionSelect" style="flex: 0 0 auto; min-width: 110px;">
+            <option value="up">📈 UP</option>
+            <option value="down">📉 DOWN</option>
+          </select>
+          <select id="durationSelect" style="flex: 0 0 auto; min-width: 100px;">
+            <option value="1">1 min</option>
+            <option value="5" selected>5 min</option>
+            <option value="15">15 min</option>
+            <option value="60">1 hour</option>
+          </select>
+          <input type="number" id="stockWagerInput" min="1" max="50" value="15" />
+          <button class="btn primary" id="createStockBetBtn">Create Bet</button>
+        </div>
+        <div id="stockBetResult" class="result-banner"></div>
+        <div id="stockBetsList">
+          <div class="empty">No active stock bets yet.</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">
         <span>Citizen Rankings</span>
         <span id="updatedAt">Loading...</span>
       </div>
@@ -323,8 +374,19 @@
     const historyEl = document.getElementById('history');
     const updatedAtEl = document.getElementById('updatedAt');
     const playerSelect = document.getElementById('playerSelect');
+    const opponentSelect = document.getElementById('opponentSelect');
+    const stockOpponentSelect = document.getElementById('stockOpponentSelect');
     const wagerInput = document.getElementById('wagerInput');
+    const duelWagerInput = document.getElementById('duelWagerInput');
+    const stockWagerInput = document.getElementById('stockWagerInput');
+    const tickerInput = document.getElementById('tickerInput');
+    const directionSelect = document.getElementById('directionSelect');
+    const durationSelect = document.getElementById('durationSelect');
     const gameResultEl = document.getElementById('gameResult');
+    const duelResultEl = document.getElementById('duelResult');
+    const stockBetResultEl = document.getElementById('stockBetResult');
+    const challengesListEl = document.getElementById('challengesList');
+    const stockBetsListEl = document.getElementById('stockBetsList');
 
     function setWager(val) {
       wagerInput.value = val;
@@ -373,6 +435,146 @@
       gameResultEl.className = 'result-banner show ' + (isWin ? 'win' : 'lose');
     }
 
+    function showDuelResult(text, isWin) {
+      duelResultEl.textContent = text;
+      duelResultEl.className = 'result-banner show ' + (isWin ? 'win' : 'lose');
+    }
+
+    async function createDuel() {
+      const challengerId = playerSelect.value;
+      const opponentId = opponentSelect.value;
+      const wager = Number(duelWagerInput.value);
+      if (!challengerId || !opponentId) {
+        showDuelResult('Pick your name above AND pick a friend!', false);
+        return;
+      }
+      try {
+        const resp = await fetch('/api/social-credit/challenge', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ challengerId, opponentId, wager })
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || 'Could not create challenge.');
+        showDuelResult(`Challenge sent: ${data.challenge.challengerName} vs ${data.challenge.opponentName} for ${data.challenge.wager} pts!`, true);
+        await loadLeaderboard();
+      } catch (err) {
+        showDuelResult(err.message, false);
+      }
+    }
+
+    async function acceptDuel(challengeId) {
+      try {
+        const resp = await fetch('/api/social-credit/challenge/accept', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ challengeId })
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || 'Could not accept duel.');
+        const r = data.result;
+        showDuelResult(
+          `${r.winnerName} beat ${r.loserName} (${r.challengerRoll} vs ${r.opponentRoll}) and won +${r.wager} pts!`,
+          true
+        );
+        await loadLeaderboard();
+      } catch (err) {
+        showDuelResult(err.message, false);
+      }
+    }
+
+    async function cancelDuel(challengeId) {
+      try {
+        await fetch('/api/social-credit/challenge/cancel', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ challengeId })
+        });
+        await loadLeaderboard();
+      } catch (_) {}
+    }
+
+    function showStockResult(text, isWin) {
+      stockBetResultEl.textContent = text;
+      stockBetResultEl.className = 'result-banner show ' + (isWin ? 'win' : 'lose');
+    }
+
+    async function createStockBet() {
+      const creatorId = playerSelect.value;
+      const opponentId = stockOpponentSelect.value;
+      const ticker = tickerInput.value;
+      const direction = directionSelect.value;
+      const durationMinutes = Number(durationSelect.value);
+      const wager = Number(stockWagerInput.value);
+      if (!creatorId || !opponentId) {
+        showStockResult('Pick your name above AND pick a friend!', false);
+        return;
+      }
+      try {
+        const resp = await fetch('/api/social-credit/stock-bet', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ creatorId, opponentId, ticker, direction, durationMinutes, wager })
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || 'Could not create stock bet.');
+        const b = data.stockBet;
+        showStockResult(`Created: ${b.symbol} ${b.direction.toUpperCase()} @ ${b.startPrice} ${b.currency} (${b.wager} pts)`, true);
+        await loadLeaderboard();
+      } catch (err) {
+        showStockResult(err.message, false);
+      }
+    }
+
+    async function acceptStockBet(betId) {
+      try {
+        const resp = await fetch('/api/social-credit/stock-bet/accept', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ betId })
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || 'Could not accept bet.');
+        const b = data.stockBet;
+        showStockResult(`Locked in! ${b.symbol} @ ${b.startPrice} ${b.currency} for ${b.durationMinutes} min.`, true);
+        await loadLeaderboard();
+      } catch (err) {
+        showStockResult(err.message, false);
+      }
+    }
+
+    async function settleStockBet(betId) {
+      try {
+        const resp = await fetch('/api/social-credit/stock-bet/settle', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ betId })
+        });
+        const data = await resp.json();
+        if (!resp.ok) throw new Error(data.error || 'Could not settle bet.');
+        const r = data.result;
+        if (r.draw) {
+          showStockResult(`${r.bet.symbol} stayed flat at ${r.endPrice} — Draw!`, true);
+        } else {
+          showStockResult(`${r.bet.symbol}: ${r.bet.startPrice} -> ${r.endPrice}. ${r.winnerName} won +${r.wager} pts!`, true);
+        }
+        await loadLeaderboard();
+      } catch (err) {
+        showStockResult(err.message, false);
+      }
+    }
+
+    async function cancelStockBet(betId) {
+      try {
+        await fetch('/api/social-credit/stock-bet/cancel', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ betId })
+        });
+        await loadLeaderboard();
+      } catch (_) {}
+    }
+
     async function loadLeaderboard() {
       try {
         const resp = await fetch('/api/social-credit');
@@ -387,11 +589,69 @@
 
         const prevPlayer = playerSelect.value || localStorage.getItem('sc_selected_player') || '';
         if (rows.length > 0 && playerSelect.options.length <= 1) {
-          playerSelect.innerHTML = '<option value="">-- Select your name --</option>' +
-            rows.slice().sort((a, b) => a.displayName.localeCompare(b.displayName)).map(entry =>
-              `<option value="${escapeHtml(entry.userId)}">${escapeHtml(entry.displayName)}</option>`
-            ).join('');
+          const sortedOptions = rows.slice().sort((a, b) => a.displayName.localeCompare(b.displayName)).map(entry =>
+            `<option value="${escapeHtml(entry.userId)}">${escapeHtml(entry.displayName)}</option>`
+          ).join('');
+          playerSelect.innerHTML = '<option value="">-- Select your name --</option>' + sortedOptions;
+          opponentSelect.innerHTML = '<option value="">-- Pick friend to bet against --</option>' + sortedOptions;
+          stockOpponentSelect.innerHTML = '<option value="">-- Pick friend to bet against --</option>' + sortedOptions;
           if (prevPlayer) playerSelect.value = prevPlayer;
+        }
+
+        const challenges = data.challenges || [];
+        if (challenges.length === 0) {
+          challengesListEl.innerHTML = '<div class="empty">No open friend bets yet.</div>';
+        } else {
+          challengesListEl.innerHTML = challenges.map(c => `
+            <div class="history-item">
+              <div>
+                <strong>${escapeHtml(c.challengerName)}</strong> vs <strong>${escapeHtml(c.opponentName)}</strong>
+                for <strong>${c.wager} pts</strong>
+              </div>
+              <div class="game-actions">
+                <button class="btn primary" onclick="acceptDuel('${escapeHtml(c.id)}')">Accept & Roll</button>
+                <button class="btn" onclick="cancelDuel('${escapeHtml(c.id)}')">Decline</button>
+              </div>
+            </div>
+          `).join('');
+        }
+
+        const stockBets = data.stockBets || [];
+        if (stockBets.length === 0) {
+          stockBetsListEl.innerHTML = '<div class="empty">No active stock bets yet.</div>';
+        } else {
+          stockBetsListEl.innerHTML = stockBets.map(b => {
+            const oppDir = b.direction === 'up' ? 'DOWN' : 'UP';
+            if (b.status === 'open') {
+              return `
+                <div class="history-item">
+                  <div>
+                    <strong>${escapeHtml(b.symbol)}</strong> (${b.wager} pts, ${b.durationMinutes}m):
+                    <strong>${escapeHtml(b.creatorName)}</strong> (${b.direction.toUpperCase()}) vs <strong>${escapeHtml(b.opponentName)}</strong> (${oppDir})
+                    • Start: ${b.startPrice}
+                  </div>
+                  <div class="game-actions">
+                    <button class="btn primary" onclick="acceptStockBet('${escapeHtml(b.id)}')">Accept (${oppDir})</button>
+                    <button class="btn" onclick="cancelStockBet('${escapeHtml(b.id)}')">Cancel</button>
+                  </div>
+                </div>
+              `;
+            }
+            const remSec = Math.max(0, Math.ceil((Date.parse(b.endsAt) - Date.now()) / 1000));
+            const settleLabel = remSec > 0 ? `Settle (${remSec}s)` : 'Settle Now';
+            return `
+              <div class="history-item">
+                <div>
+                  <strong>${escapeHtml(b.symbol)}</strong> (${b.wager} pts):
+                  <strong>${escapeHtml(b.creatorName)}</strong> (${b.direction.toUpperCase()}) vs <strong>${escapeHtml(b.opponentName)}</strong> (${oppDir})
+                  • Locked @ ${b.startPrice}
+                </div>
+                <div class="game-actions">
+                  <button class="btn primary" onclick="settleStockBet('${escapeHtml(b.id)}')">${settleLabel}</button>
+                </div>
+              </div>
+            `;
+          }).join('');
         }
 
         if (rows.length === 0) {
@@ -444,6 +704,8 @@
     playerSelect.addEventListener('change', () => {
       try { localStorage.setItem('sc_selected_player', playerSelect.value); } catch (_) {}
     });
+    document.getElementById('createDuelBtn').addEventListener('click', createDuel);
+    document.getElementById('createStockBetBtn').addEventListener('click', createStockBet);
     document.getElementById('refreshBtn').addEventListener('click', loadLeaderboard);
     loadLeaderboard();
     setInterval(loadLeaderboard, 10000);
