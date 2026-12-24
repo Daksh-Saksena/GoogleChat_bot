@@ -631,47 +631,32 @@ class BotRuntime
 
     first = await @postReply fmtFrame(0, frames.length, frames[0], ' — say `Sonny stop bad apple` to stop'), message
     msgName = first?.name
-    editMode = Boolean(msgName)
+    unless msgName
+      @badAppleCancel = null
+      return
 
     i = 1
-    step = 1
     while i < frames.length and not cancelled and not @stopRequested
       await delay 1000
       break if cancelled or @stopRequested
-      if editMode
-        try
-          await @api.request 'update_message',
-            name: msgName
-            updateMask: 'text'
-            body: { text: fmtFrame(i, frames.length, frames[i], ' — say `Sonny stop bad apple` to stop') }
-          i += step
-          continue
-        catch error
-          if /insufficient|scope|permission|403/i.test String(error?.message ? '')
-            editMode = false
-            step = Math.max(1, Math.floor(frames.length / 24))
-            i = Math.max(i, 15)
-            await @postReply '🍎 (Tip: re-run `npm run auth:bot` to unlock single-message live editing! Playing 1 FPS highlight reel for now...)', message
-          else
-            @logger.error "Bad Apple update failed: #{error.message}"
-            break
-      unless editMode
-        try
-          await @postReply fmtFrame(i, frames.length, frames[i]), message
-        catch error
-          @logger.error "Bad Apple frame post failed: #{error.message}"
-          break
-        i += step
-
-    if not cancelled and not @stopRequested
-      if editMode and msgName
-        await @api.request('update_message', {
+      try
+        await @api.request 'update_message',
           name: msgName
           updateMask: 'text'
-          body: { text: '🍎 *Bad Apple!!* — FINISHED! 🎬' }
-        }).catch -> null
-      else
-        await @postReply '🍎 *Bad Apple!!* — FINISHED! 🎬', message
+          body: { text: fmtFrame(i, frames.length, frames[i], ' — say `Sonny stop bad apple` to stop') }
+      catch error
+        @logger.error "Bad Apple update failed: #{error.message}"
+        await @postReply "🍎 Stopped Bad Apple (could not edit message in-place: #{error.message})", message
+        @badAppleCancel = null
+        return
+      i += 1
+
+    if not cancelled and not @stopRequested
+      await @api.request('update_message', {
+        name: msgName
+        updateMask: 'text'
+        body: { text: '🍎 *Bad Apple!!* — FINISHED! 🎬' }
+      }).catch -> null
     @badAppleCancel = null if @badAppleCancel
 
 module.exports = { BotRuntime, DEFAULT_SOURCE_SPACE, DEFAULT_DESTINATION_SPACE }
