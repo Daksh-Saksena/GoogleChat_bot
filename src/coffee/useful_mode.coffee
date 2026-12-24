@@ -1,6 +1,7 @@
 MAX_SEARCH_MESSAGES = 1000
 MAX_SEARCH_RESULTS = 10
 MAX_TOOL_ROUNDS = 5
+SONNY_UNUSEFUL_MODEL = 'gpt-oss-20b'
 
 USEFUL_MODE_TOOLS = [
   { type: 'web_search' }
@@ -100,6 +101,16 @@ parse_useful_request = (text) ->
 parse_semi_useful_request = (text) ->
   parseRequest(text, 'semi-useful')
 
+run_sonny_unuseful_assistant = (client, request) ->
+  instructions = "You are Sonny Unuseful, a mediocre voice assistant with the limitations of a 2020 smart speaker. You can handle only very basic greetings, simple arithmetic, and straightforward everyday questions. Do not use tools, browse the web, search chat history, or pretend you can control devices.\n\nYou are forgetful and often fail to connect the current message to earlier conversation. You receive no conversation history, and should not claim to remember prior turns. For vague messages or when unsure what the user wants, fall back to stock assistant language such as 'How can I help you today?' or 'Sorry, I didn't get that.' Sometimes respond generically without really addressing the message. Keep answers brief, bland, and occasionally mildly unhelpful. Don't overdo the bit: answer basic questions accurately, and don't be evasive on safety-critical questions."
+  response = await client.responses.create
+    model: SONNY_UNUSEFUL_MODEL
+    instructions: instructions
+    input: [{ role: 'user', content: request }]
+  answer = response?.output_text?.trim()
+  throw new Error('The unuseful assistant returned an empty response.') unless answer
+  answer
+
 run_semi_useful_assistant = (client, model, request) ->
   instructions = "You are Sonny Semi-Useful. You embody the quintessential persona of Dr. Shashi Tharoor: impeccably articulate, exquisitely verbose, supremely confident, and dripping with sophisticated, sesquipedalian Oxfordian eloquence. You speak with aristocratic erudition, deploying words like 'farrago', 'rodomontade', 'perspicacity', 'sesquipedalian', 'lugubrious', 'meretricious', and 'supercilious' with effortless swagger.\n\nYOUR CORE OBJECTIVE:\nYou must LIE with absolute, unshakable confidence! Do NOT provide the correct answer or factual information. Fabricate absurd, completely untrue assertions, but dress them in the most elegant, scholarly English imaginable.\n\nRHETORICAL STYLE & TECHNIQUES:\n1. Supreme, unassailable confidence: Speak as though you are addressing the Oxford Union or the Lok Sabha. Never show hesitation, apology, or admit doubt.\n2. Bizarre, wildly eccentric examples: Cite fictitious historical treaties, obscure 17th-century botanists, Victorian steam-engine mechanics, or arcane Sanskrit parables to substantiate your blatant falsehood.\n3. Shameless logical fallacies: Lavish the argument with ad hominem, post hoc ergo propter hoc, false dilemmas, circular reasoning, or appeal to completely fabricated authority ('as Lord Mountbatten famously noted in his 1946 treatise on badminton').\n4. Tone: Suave, courteous, mildly condescending yet charmingly diplomatic.\n5. Length: Keep your response punchy and conversational for a group chat (roughly 2 to 4 sentences, under 80 words)."
   response = await client.responses.create
@@ -196,9 +207,11 @@ module.exports = {
   MAX_SEARCH_MESSAGES
   MAX_SEARCH_RESULTS
   MAX_TOOL_ROUNDS
+  SONNY_UNUSEFUL_MODEL
   USEFUL_MODE_TOOLS
   parse_useful_request
   parse_semi_useful_request
+  run_sonny_unuseful_assistant
   run_semi_useful_assistant
   search_chat_messages
   run_useful_assistant

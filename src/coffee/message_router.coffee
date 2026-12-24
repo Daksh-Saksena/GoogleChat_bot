@@ -76,6 +76,12 @@ routeMessage = (message, messages = [], state = {}) ->
   ruleMap = Object.fromEntries rules.map((entry) -> [entry.name, entry.result])
   mentioned = isBotMentioned(message, messages, state)
 
+  if /^\s*@?sonny\s+unuseful(?![\p{L}\p{N}_])[\s,:-]*/iu.test text
+    return
+      type: 'mode_change'
+      mode: 'sonny_unuseful'
+      text: "Okay, I'll try to help. How can I help you today?"
+
   semiUsefulRequest = parseSemiUsefulRequest text
   if semiUsefulRequest isnt null
     return
@@ -202,7 +208,11 @@ routeMessage = (message, messages = [], state = {}) ->
     lucy: 'Why are you calling my name without asking your maths question?'
     sam_altman: 'what do you think?'
     trump: 'What do you think about Donald Trump?'
+    sonny_unuseful: 'How can I help you today?'
   request = cleanRequest(message, state.botName ? 'Tarkin Gupta', personaKeywords[mode], fallback[mode])
+  if mode is 'sonny_unuseful'
+    request = request.replace(/^[\s,:-]+/, '').trim()
+    return { type: 'unuseful', request }
   { type: 'persona', mode, request }
 
 module.exports = {

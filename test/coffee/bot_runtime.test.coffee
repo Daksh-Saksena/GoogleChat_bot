@@ -142,6 +142,30 @@ test 'Eshant receives the normal generated persona reply', ->
   await runtime.handleMessage message, [message]
   strictEqual calls[0].params.body.text, 'reply'
 
+test 'saved Sonny Unuseful mode uses gpt-oss-20b for replies', ->
+  files = new Map [['mode.txt', 'sonny_unuseful'], ['sleep.txt', 'awake']]
+  mockFs =
+    readFileSync: (filename) ->
+      throw Object.assign(new Error('missing'), { code: 'ENOENT' }) unless files.has(filename)
+      files.get(filename)
+  { runtime, calls } = makeRuntime()
+  runtime.fs = mockFs
+  runtime.modeFile = 'mode.txt'
+  runtime.sleepFile = 'sleep.txt'
+  received = null
+  runtime.client.responses.create = (kwargs) ->
+    received = kwargs
+    { output_text: 'How can I help you today?' }
+  message =
+    name: 'spaces/source/messages/unuseful'
+    createTime: '2026-12-01T10:00:00Z'
+    text: 'Sonny, what was I asking?'
+    sender: email: 'someone@example.com'
+  await runtime.handleMessage message, [message]
+  strictEqual received.model, 'gpt-oss-20b'
+  deepStrictEqual received.input, [{ role: 'user', content: 'what was I asking?' }]
+  strictEqual calls[0].params.body.text, 'How can I help you today?'
+
 test 'findThreadHistory deduplicates existing messages without throwing', ->
   { runtime } = makeRuntime()
   runtime.api =

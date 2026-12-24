@@ -10,6 +10,7 @@ Always a work in progress. We are constantly adding new features, personas, and 
 | :--- | :--- | :--- |
 | Useful mode | `Sonny useful <question>` | Normal helpful assistant with web search, chat history search, polls, clips, and summaries |
 | Semi useful mode | `Sonny semi-useful <question>` | Answers with total confidence in Shashi Tharoor style English while lying completely |
+| Sonny Unuseful mode | `Sonny unuseful` | Persistent, forgetful basic assistant powered by `gpt-oss-20b`; switch modes with commands like `Agy` |
 | Newspaper summary | `Sonny summarize` | Summarises the last 30 messages like a 1950s newspaper and posts it to Highlights |
 | Clip messages | `Sonny clip that <number>` | Clips the last N messages (and images) to the Highlights space |
 | Clip single message | `Sonny clip this` | Reply to any message with this to send just that message and its media to Highlights |

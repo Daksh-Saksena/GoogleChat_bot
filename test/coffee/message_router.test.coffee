@@ -41,3 +41,31 @@ test 'persona and control commands are routed in their original order', ->
   )
 
   ok action.type is 'sleep'
+
+test 'activates persistent Sonny Unuseful mode and routes later mentions to it', ->
+  activation = routeMessage(
+    text: 'Sonny unuseful'
+    sender: email: 'someone@example.com'
+  , [], { botEmail: 'bot@example.com' })
+  deepStrictEqual activation,
+    type: 'mode_change'
+    mode: 'sonny_unuseful'
+    text: "Okay, I'll try to help. How can I help you today?"
+
+  response = routeMessage(
+    text: 'Sonny, what was I just asking?'
+    sender: email: 'someone@example.com'
+  , [], { mode: 'sonny_unuseful', botEmail: 'bot@example.com' })
+  deepStrictEqual response,
+    type: 'unuseful'
+    request: 'what was I just asking?'
+
+test 'switches out of Sonny Unuseful mode when another persona is requested', ->
+  action = routeMessage(
+    text: 'Sonny set it to agy mode'
+    sender: email: 'someone@example.com'
+  , [], { mode: 'sonny_unuseful', botEmail: 'bot@example.com' })
+  deepStrictEqual action,
+    type: 'mode_change'
+    mode: 'arpith'
+    text: 'bro switched to arpith mode vro'

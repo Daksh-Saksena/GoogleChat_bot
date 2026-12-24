@@ -9,6 +9,7 @@ path = require 'node:path'
 { create_social_commands } = require './social_commands'
 {
   MAX_SEARCH_MESSAGES
+  run_sonny_unuseful_assistant
   run_semi_useful_assistant
   search_chat_messages
   run_useful_assistant
@@ -43,7 +44,7 @@ path = require 'node:path'
 
 DEFAULT_SOURCE_SPACE = 'spaces/AAQAwjqNQNY'
 DEFAULT_DESTINATION_SPACE = 'spaces/AAQAZRUbksc'
-ALLOWED_MODES = new Set ['eshant', 'arpith', 'lucy', 'sam_altman', 'trump']
+ALLOWED_MODES = new Set ['eshant', 'arpith', 'lucy', 'sam_altman', 'trump', 'sonny_unuseful']
 IMAGE_EXTENSIONS =
   'image/jpeg': '.jpg'
   'image/png': '.png'
@@ -521,6 +522,9 @@ class BotRuntime
         [context, sender] = @getContext message, messages
         prompt = "Query from #{sender}: #{action.request}\n\nRecent group context:\n#{context}"
         answer = await run_semi_useful_assistant @client, @model, prompt
+        await @postReply answer, message
+      when 'unuseful'
+        answer = await run_sonny_unuseful_assistant @client, action.request
         await @postReply answer, message
       when 'useful'
         [context, sender] = @getContext message, messages

@@ -2,10 +2,12 @@
 { test } = require 'node:test'
 {
   MAX_SEARCH_MESSAGES
+  SONNY_UNUSEFUL_MODEL
   USEFUL_MODE_TOOLS
   parse_semi_useful_request
   parse_useful_request
   run_semi_useful_assistant
+  run_sonny_unuseful_assistant
   run_useful_assistant
   search_chat_messages
 } = require '../../src/coffee/useful_mode'
@@ -209,3 +211,17 @@ test 'runs the semi-useful assistant and rejects an empty response', ->
     (-> run_semi_useful_assistant({ responses: { create: -> { output_text: '  ' } } }, 'model', 'request'))
     /empty response/
   )
+
+test 'uses gpt-oss-20b without conversation history for Sonny Unuseful', ->
+  received = null
+  client =
+    responses:
+      create: (kwargs) ->
+        received = kwargs
+        { output_text: 'How can I help you today?' }
+  answer = await run_sonny_unuseful_assistant(client, 'What did I just say?')
+  strictEqual answer, 'How can I help you today?'
+  strictEqual received.model, 'gpt-oss-20b'
+  strictEqual SONNY_UNUSEFUL_MODEL, 'gpt-oss-20b'
+  deepStrictEqual received.input, [{ role: 'user', content: 'What did I just say?' }]
+  ok received.instructions.includes('no conversation history')
