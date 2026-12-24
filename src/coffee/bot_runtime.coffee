@@ -346,6 +346,16 @@ class BotRuntime
       when 'boomer_slop'
         text = await generateBoomerSlopPost @client, @model, (query) => @searchTenorGif(query)
         await @postReply text, message
+      when 'stop_bad_apple'
+        if @badAppleCancel
+          @badAppleCancel()
+          @badAppleCancel = null
+          await @postReply '🍎 Stopped Bad Apple!!', message
+        else
+          await @postReply 'Bad Apple isn\'t playing right now.', message
+      when 'bad_apple'
+        @startBadApple(message).catch (error) =>
+          @logger.error "Bad Apple playback failed: #{error.message}"
       when 'social_credit'
         actorName = message.sender?.displayName ? 'Someone'
         event = applySocialCreditChange action.target, action.kind, actorName, @random
@@ -597,5 +607,71 @@ class BotRuntime
 
   stop: ->
     @stopRequested = true
+    if @badAppleCancel
+      @badAppleCancel()
+      @badAppleCancel = null
+
+  startBadApple: (message) ->
+    framesPath = path.resolve 'data', 'bad_apple_frames.json'
+    unless @fs.existsSync framesPath
+      await @postReply '🍎 Bad Apple frames not found on server!', message
+      return
+    frames = JSON.parse @fs.readFileSync(framesPath, 'utf8')
+    return unless Array.isArray(frames) and frames.length > 0
+
+    if @badAppleCancel
+      @badAppleCancel()
+      @badAppleCancel = null
+
+    cancelled = false
+    @badAppleCancel = -> cancelled = true
+
+    fmtFrame = (idx, total, frame, note = '') ->
+      "🍎 *Bad Apple!!* (1 FPS • #{idx + 1}/#{total})#{note}\n```\n#{frame}\n```"
+
+    first = await @postReply fmtFrame(0, frames.length, frames[0], ' — say `Sonny stop bad apple` to stop'), message
+    msgName = first?.name
+    editMode = Boolean(msgName)
+
+    i = 1
+    step = 1
+    while i < frames.length and not cancelled and not @stopRequested
+      await delay 1000
+      break if cancelled or @stopRequested
+      if editMode
+        try
+          await @api.request 'update_message',
+            name: msgName
+            updateMask: 'text'
+            body: { text: fmtFrame(i, frames.length, frames[i], ' — say `Sonny stop bad apple` to stop') }
+          i += step
+          continue
+        catch error
+          if /insufficient|scope|permission|403/i.test String(error?.message ? '')
+            editMode = false
+            step = Math.max(1, Math.floor(frames.length / 24))
+            i = Math.max(i, 15)
+            await @postReply '🍎 (Tip: re-run `npm run auth:bot` to unlock single-message live editing! Playing 1 FPS highlight reel for now...)', message
+          else
+            @logger.error "Bad Apple update failed: #{error.message}"
+            break
+      unless editMode
+        try
+          await @postReply fmtFrame(i, frames.length, frames[i]), message
+        catch error
+          @logger.error "Bad Apple frame post failed: #{error.message}"
+          break
+        i += step
+
+    if not cancelled and not @stopRequested
+      if editMode and msgName
+        await @api.request('update_message', {
+          name: msgName
+          updateMask: 'text'
+          body: { text: '🍎 *Bad Apple!!* — FINISHED! 🎬' }
+        }).catch -> null
+      else
+        await @postReply '🍎 *Bad Apple!!* — FINISHED! 🎬', message
+    @badAppleCancel = null if @badAppleCancel
 
 module.exports = { BotRuntime, DEFAULT_SOURCE_SPACE, DEFAULT_DESTINATION_SPACE }

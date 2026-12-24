@@ -178,6 +178,10 @@ routeMessage = (message, messages = [], state = {}) ->
     return { type: 'close_poll' }
   if /\b(cast|vote)\b/i.test text
     return { type: 'vote' }
+  if /\bstop\s+bad\s*apple\b/i.test text
+    return { type: 'stop_bad_apple' }
+  if /\bbad\s*apple\b/i.test text
+    return { type: 'bad_apple' }
   if /\bboomer\s*(quote|slop|meme)?\b|\bfacebook\s*(quote|post|slop|meme)?\b|\bshitpost\b|\binspirational\s*quote\b|\bai\s*slop\b/i.test text
     return { type: 'boomer_slop' }
 

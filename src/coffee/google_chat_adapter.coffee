@@ -146,6 +146,14 @@ class GoogleChatAdapter
         messageParams.requestBody = body
         response = await @botChat.spaces.messages.create messageParams
         response.data
+      when 'update_message'
+        params = allowedParams request, ['name', 'body', 'updateMask']
+        requireParams params, 'name', 'body'
+        response = await @botChat.spaces.messages.patch
+          name: params.name
+          updateMask: params.updateMask ? 'text'
+          requestBody: params.body
+        response.data
       when 'send_direct_message'
         params = allowedParams request, ['user_id', 'body']
         requireParams params, 'user_id', 'body'

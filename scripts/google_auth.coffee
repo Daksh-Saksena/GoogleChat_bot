@@ -12,7 +12,7 @@ SCOPES =
     'https://www.googleapis.com/auth/drive.readonly'
   ]
   bot: [
-    'https://www.googleapis.com/auth/chat.messages.create'
+    'https://www.googleapis.com/auth/chat.messages'
     'https://www.googleapis.com/auth/chat.spaces.readonly'
   ]
 
