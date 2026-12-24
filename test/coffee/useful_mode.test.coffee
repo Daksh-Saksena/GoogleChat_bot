@@ -225,3 +225,6 @@ test 'uses gpt-oss-20b without conversation history for Sonny Unuseful', ->
   strictEqual SONNY_UNUSEFUL_MODEL, 'gpt-oss-20b'
   deepStrictEqual received.input, [{ role: 'user', content: 'What did I just say?' }]
   ok received.instructions.includes('no conversation history')
+  ok received.instructions.includes('Always answer the current message')
+  ok received.instructions.includes('never refuse')
+  strictEqual received.instructions.includes('can handle only very basic'), false
