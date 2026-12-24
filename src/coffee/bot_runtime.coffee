@@ -338,6 +338,7 @@ class BotRuntime
       when 'clip'
         @handleClip(message).catch (error) =>
           @logger.error "Clip handling failed: #{error.message}"
+        return
       when 'fact_check' then await @social.handle_fact_check_request message
       when 'emote' then await @social.handle_emote_request message
       when 'poll' then await @social.handle_poll_request message
@@ -356,6 +357,7 @@ class BotRuntime
       when 'bad_apple'
         @startBadApple(message).catch (error) =>
           @logger.error "Bad Apple playback failed: #{error.message}"
+        return
       when 'social_credit'
         actorName = message.sender?.displayName ? 'Someone'
         event = applySocialCreditChange action.target, action.kind, actorName, @random

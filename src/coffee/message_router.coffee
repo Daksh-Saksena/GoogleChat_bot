@@ -76,7 +76,7 @@ routeMessage = (message, messages = [], state = {}) ->
   ruleMap = Object.fromEntries rules.map((entry) -> [entry.name, entry.result])
   mentioned = isBotMentioned(message, messages, state)
 
-  if /^\s*@?sonny\s+unuseful(?![\p{L}\p{N}_])[\s,:-]*/iu.test text
+  if /^\s*@?sonny\s+(?:unuseful|useless)(?![\p{L}\p{N}_])[\s,:-]*/iu.test text
     return
       type: 'mode_change'
       mode: 'sonny_unuseful'
