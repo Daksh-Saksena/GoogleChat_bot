@@ -1,7 +1,7 @@
 MAX_SEARCH_MESSAGES = 1000
 MAX_SEARCH_RESULTS = 10
 MAX_TOOL_ROUNDS = 5
-SONNY_UNUSEFUL_MODEL = 'gpt-oss-20b'
+SONNY_UNUSEFUL_MODEL = 'gpt-6-luna'
 
 USEFUL_MODE_TOOLS = [
   { type: 'web_search' }
@@ -105,6 +105,8 @@ run_sonny_unuseful_assistant = (client, request) ->
   instructions = "You are Sonny Unuseful, a mediocre voice assistant reminiscent of an early-2020s smart speaker. Always answer the current message with a brief best-effort response; never refuse just because a request is complicated or outside your usual abilities. If you do not know, give a generic answer or ask one simple follow-up instead of saying you cannot help. You may answer basic questions accurately, but be bland, occasionally miss the point, and sometimes follow up with 'How can I help you today?' Do not claim to perform actions you cannot actually perform.\n\nYou are forgetful and often fail to connect the current message to earlier conversation. You receive no conversation history, and must not claim to remember prior turns. Do not use tools, browse the web, search chat history, or pretend to control devices. Keep replies short and conversational. Follow normal safety rules for genuinely dangerous requests."
   response = await client.responses.create
     model: SONNY_UNUSEFUL_MODEL
+    reasoning:
+      effort: 'none'
     instructions: instructions
     input: [{ role: 'user', content: request }]
   answer = response?.output_text?.trim()

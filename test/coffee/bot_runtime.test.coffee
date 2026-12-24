@@ -142,7 +142,7 @@ test 'Eshant receives the normal generated persona reply', ->
   await runtime.handleMessage message, [message]
   strictEqual calls[0].params.body.text, 'reply'
 
-test 'saved Sonny Unuseful mode uses gpt-oss-20b for replies', ->
+test 'saved Sonny Unuseful mode uses gpt-6-luna for replies', ->
   files = new Map [['mode.txt', 'sonny_unuseful'], ['sleep.txt', 'awake']]
   mockFs =
     readFileSync: (filename) ->
@@ -162,7 +162,7 @@ test 'saved Sonny Unuseful mode uses gpt-oss-20b for replies', ->
     text: 'Sonny, what was I asking?'
     sender: email: 'someone@example.com'
   await runtime.handleMessage message, [message]
-  strictEqual received.model, 'gpt-oss-20b'
+  strictEqual received.model, 'gpt-6-luna'
   deepStrictEqual received.input, [{ role: 'user', content: 'what was I asking?' }]
   strictEqual calls[0].params.body.text, 'How can I help you today?'
 

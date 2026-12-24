@@ -212,7 +212,7 @@ test 'runs the semi-useful assistant and rejects an empty response', ->
     /empty response/
   )
 
-test 'uses gpt-oss-20b without conversation history for Sonny Unuseful', ->
+test 'uses gpt-6-luna without reasoning or conversation history for Sonny Unuseful', ->
   received = null
   client =
     responses:
@@ -221,8 +221,9 @@ test 'uses gpt-oss-20b without conversation history for Sonny Unuseful', ->
         { output_text: 'How can I help you today?' }
   answer = await run_sonny_unuseful_assistant(client, 'What did I just say?')
   strictEqual answer, 'How can I help you today?'
-  strictEqual received.model, 'gpt-oss-20b'
-  strictEqual SONNY_UNUSEFUL_MODEL, 'gpt-oss-20b'
+  strictEqual received.model, 'gpt-6-luna'
+  strictEqual SONNY_UNUSEFUL_MODEL, 'gpt-6-luna'
+  deepStrictEqual received.reasoning, effort: 'none'
   deepStrictEqual received.input, [{ role: 'user', content: 'What did I just say?' }]
   ok received.instructions.includes('no conversation history')
   ok received.instructions.includes('Always answer the current message')
