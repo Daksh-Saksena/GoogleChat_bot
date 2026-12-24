@@ -44,7 +44,7 @@ path = require 'node:path'
 
 DEFAULT_SOURCE_SPACE = 'spaces/AAQAwjqNQNY'
 DEFAULT_DESTINATION_SPACE = 'spaces/AAQAZRUbksc'
-ALLOWED_MODES = new Set ['eshant', 'arpith', 'lucy', 'sam_altman', 'trump', 'sonny_unuseful']
+ALLOWED_MODES = new Set ['eshant', 'arpith', 'lucy', 'sam_altman', 'trump', 'sonny_unuseful', 'geekbot']
 IMAGE_EXTENSIONS =
   'image/jpeg': '.jpg'
   'image/png': '.png'
@@ -538,6 +538,38 @@ class BotRuntime
       when 'unuseful'
         answer = await run_sonny_unuseful_assistant @client, action.request
         await @postReply answer, message
+      when 'geekbot'
+        rawText = String(message?.text ? '')
+        req = String(action.request ? '').trim()
+        reply =
+          if /\brate\s*limit|stress\s*test|durability\s*test|order\s*66\b/i.test "#{rawText} #{req}"
+            'I do not have the authority or permission to grant requests to test, probe, or stress-test rate limits on this service or its underlying infrastructure.'
+          else if /\barush|flying\s*geek|replace/i.test "#{rawText} #{req}"
+            "No, I am not a replacement for Arush Gupta. I am Gemini, a large language model created by Google. I'm an AI assistant designed to help with information, coding, writing, and various other tasks, but I don't replace anyone."
+          else if /^\s*(?:#bot|@bot)\s*$/i.test rawText
+            'Hello.'
+          else if /^\s*(?:hi|hello|helo|hey)\b/i.test req
+            if @random() < 0.5 then 'Hello.' else 'Hello! How can I help you today? Got a tech question, coding problem, or something else on your mind?'
+          else
+            roll = @random()
+            if roll < 0.25
+              '[object Object]'
+            else if roll < 0.50
+              'Error generating content. Model is likely unaware right now'
+            else if roll < 0.72
+              'Hello.'
+            else if roll < 0.82
+              'bot is not ready yet..'
+            else
+              try
+                resp = await @client.responses.create
+                  model: 'gpt-4o-mini'
+                  instructions: 'You are #geek1, a crude level-0 test run of a generic corporate Google Gemini chatbot made by Flying Geek. Start with overly enthusiastic corporate filler like "Grab your favorite caffeinated beverage and strap in," or "Roughly speaking:" and give a needlessly formal 2-3 sentence answer.'
+                  input: req or 'what is life?'
+                resp?.output_text?.trim() or '[object Object]'
+              catch
+                'Error generating content. Model is likely unaware right now'
+        await @postReply reply, message
       when 'useful'
         [context, sender] = @getContext message, messages
         prompt = "Request from #{sender}: #{action.request}\n\nRecent group context:\n#{context}"

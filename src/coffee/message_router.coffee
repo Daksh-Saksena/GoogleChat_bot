@@ -45,6 +45,9 @@ isBotMentioned = (message, history, state) ->
     check = runBotRules [{ name: 'mentionsRam', text }]
     return check.results[0].result
 
+  if state.mode is 'geekbot' and /(?:^|\s)(?:#geek1|@gbot|#bot|@bot)\b/i.test text
+    return true
+
   false
 
 cleanRequest = (message, botName, personaKeyword, fallback) ->
@@ -76,11 +79,17 @@ routeMessage = (message, messages = [], state = {}) ->
   ruleMap = Object.fromEntries rules.map((entry) -> [entry.name, entry.result])
   mentioned = isBotMentioned(message, messages, state)
 
-  if /^\s*@?sonny\s+(?:unuseful|useless)(?![\p{L}\p{N}_])[\s,:-]*/iu.test text
+  if /^\s*@?sonny\s+unuseful(?![\p{L}\p{N}_])[\s,:-]*/iu.test text
     return
       type: 'mode_change'
       mode: 'sonny_unuseful'
       text: "Okay, I'll try to help. How can I help you today?"
+
+  if /^\s*@?sonny\s+(?:useless|geekbot|geek1)(?![\p{L}\p{N}_])[\s,:-]*/iu.test text
+    return
+      type: 'mode_change'
+      mode: 'geekbot'
+      text: 'Hello.'
 
   semiUsefulRequest = parseSemiUsefulRequest text
   if semiUsefulRequest isnt null
@@ -213,7 +222,11 @@ routeMessage = (message, messages = [], state = {}) ->
     sam_altman: 'what do you think?'
     trump: 'What do you think about Donald Trump?'
     sonny_unuseful: 'How can I help you today?'
+    geekbot: 'hello'
   request = cleanRequest(message, state.botName ? 'Tarkin Gupta', personaKeywords[mode], fallback[mode])
+  if mode is 'geekbot'
+    request = request.replace(/(?:^|\s)(?:#geek1|@gbot|#bot|@bot)\b/gi, '').replace(/^[\s,:-]+/, '').trim()
+    return { type: 'geekbot', request }
   if mode is 'sonny_unuseful'
     request = request.replace(/^[\s,:-]+/, '').trim()
     return { type: 'unuseful', request }
